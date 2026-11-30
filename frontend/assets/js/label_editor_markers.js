@@ -166,8 +166,10 @@
   }
 
   // Cambia {{marcador}} por su valor de muestra; uno sin valor queda como está.
-  function sample(text) {
-    if (!samplesActive() || !text) return text;
+  // ``force``: aunque la casilla esté apagada (para tener lista la imagen de
+  // un código), siempre que la muestra se haya podido cargar.
+  function sample(text, { force = false } = {}) {
+    if (!(force ? sampleValues : samplesActive()) || !text) return text;
     return String(text).replace(/\{\{\s*(\w+)\s*\}\}/g, (whole, key) =>
       Object.prototype.hasOwnProperty.call(sampleValues, key) && sampleValues[key] !== ""
         ? sampleValues[key]
