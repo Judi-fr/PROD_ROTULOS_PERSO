@@ -26,6 +26,7 @@ from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Space
 
 from apps.accounts.models import account_settings_for
 from apps.accounts.teams import business_display_name
+from apps.common.text import city_and_state
 
 from .bulk import format_weight, order_number
 
@@ -119,7 +120,7 @@ def render_manifest_pdf(orders, user, carrier=""):
     for index, order in enumerate(orders, start=1):
         address = order.address
         street = " ".join(filter(None, [address.street, address.number]))
-        locality = ", ".join(filter(None, [address.city, address.state]))
+        locality = city_and_state(address.city, address.state)
         if address.postal_code:
             locality = f"{locality} ({address.postal_code})" if locality else address.postal_code
         recipient = address.recipient_name or business_display_name(order.user)

@@ -54,7 +54,10 @@ function getOrderId() {
 function addressText(address) {
   if (!address) return "";
   const street = [address.street, address.number].filter(Boolean).join(" ");
-  return [street, address.reference, address.city, address.state, address.postal_code]
+  // Una ciudad que se llama como su provincia (CABA) va una sola vez.
+  const sameAsState = (text) => normalizeSearch(text).replace(/\s+/g, " ").trim();
+  const state = address.city && sameAsState(address.city) === sameAsState(address.state) ? "" : address.state;
+  return [street, address.reference, address.city, state, address.postal_code]
     .filter(Boolean)
     .join(", ");
 }
@@ -74,9 +77,10 @@ function renderSummary(order) {
 
   const notice = document.getElementById("storeNotice");
   if (order.store_connection) {
-    notice.textContent =
-      `Este pedido viene de la tienda ${order.store_name || "conectada"}. ` +
-      "Al guardar le avisamos a la tienda y el comprador recibe el seguimiento.";
+    const store = `Este pedido viene de la tienda ${order.store_name || "conectada"}. `;
+    notice.textContent = order.store_receives_tracking === false
+      ? store + "Esa tienda no recibe el seguimiento automáticamente: cargalo también en su panel para que le llegue al comprador."
+      : store + "Al guardar le avisamos a la tienda y el comprador recibe el seguimiento.";
     notice.hidden = false;
   } else {
     notice.hidden = true;

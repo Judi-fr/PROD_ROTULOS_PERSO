@@ -31,3 +31,13 @@ def accent_insensitive_regex(word):
         variants = _VARIANTS.get(char)
         parts.append(f"[{variants}{variants.upper()}]" if variants else re.escape(char))
     return "".join(parts)
+
+
+def city_and_state(city, state):
+    """"Ciudad, Provincia" para mostrar o imprimir, sin repetir: cuando la
+    ciudad se llama igual que su provincia ("Ciudad Autónoma de Buenos Aires"
+    en los dos campos, como la cargan las tiendas) va una sola vez."""
+    city, state = str(city or "").strip(), str(state or "").strip()
+    if city and state and " ".join(fold(city).split()) == " ".join(fold(state).split()):
+        return city
+    return ", ".join(part for part in (city, state) if part)
