@@ -1932,6 +1932,9 @@
         window.LabelEditorMarkers.syncFields(
           [...document.querySelectorAll(".field")].filter((el) => TEXT_FIELDS.includes(el.dataset.field)),
         );
+        // Y el QR/código de barras con el dato de muestra o el marcador (el
+        // módulo de abajo define showCodeImages).
+        window.showCodeImages?.();
       }
 
       // Decoraciones del diseño: recuadro, líneas y textos fijos. El backend
@@ -2973,7 +2976,23 @@
 
       // Debounce por campo: no pedir un SVG nuevo en cada tecla.
       const previewTimeouts = {};
-      const previewUrls = { qr: null, barcode: null };
+      // Por campo, la imagen con el contenido tal cual ({{tracking}}) y la
+      // de "Ver con datos de ejemplo" (el número de muestra). Se piden las
+      // dos para cambiar de una a otra al instante: la miniatura y el
+      // exportar (withoutSamples) muestran los marcadores sin esperar a red.
+      const previewUrls = { qr: { raw: null, sample: null }, barcode: { raw: null, sample: null } };
+
+      function showCodeImages() {
+        ["qr", "barcode"].forEach((fieldName) => {
+          const urls = previewUrls[fieldName];
+          const cfg = codeConfig[fieldName];
+          const sampled = cfg && cfg.data && window.LabelEditorMarkers.sample(cfg.data) !== cfg.data;
+          const url = sampled && urls.sample ? urls.sample : urls.raw;
+          const imgEl = document.getElementById(fieldName === "qr" ? "qrImg" : "barcodeImg");
+          if (url && imgEl && imgEl.src !== url) imgEl.src = url;
+        });
+      }
+      window.showCodeImages = showCodeImages;
 
       function scheduleCodePreviewRefresh(fieldName) {
         clearTimeout(previewTimeouts[fieldName]);
@@ -2986,24 +3005,29 @@
       async function refreshCodePreview(fieldName) {
         const cfg = codeConfig[fieldName];
         if (!cfg.data) return;
-        const queryParams =
+        const paramsFor = (data) =>
           fieldName === "qr"
-            ? { type: "qr", data: cfg.data, size: String(cfg.size) }
+            ? { type: "qr", data, size: String(cfg.size) }
             : {
                 type: cfg.symbology,
-                data: cfg.data,
+                data,
                 width: String(cfg.width),
                 height: String(cfg.height),
                 show_text: cfg.show_text ? "true" : "false",
               };
-        const blob = await fetchCodePreview(queryParams);
-        if (!blob) return;
-        const imgEl = document.getElementById(
-          fieldName === "qr" ? "qrImg" : "barcodeImg",
-        );
-        if (previewUrls[fieldName]) URL.revokeObjectURL(previewUrls[fieldName]);
-        previewUrls[fieldName] = URL.createObjectURL(blob);
-        imgEl.src = previewUrls[fieldName];
+        // La muestra se pide sin mirar si la casilla está prendida: si se
+        // prende después, ya está.
+        const sampleData = window.LabelEditorMarkers.sample(cfg.data, { force: true });
+        const [rawBlob, sampleBlob] = await Promise.all([
+          fetchCodePreview(paramsFor(cfg.data)),
+          sampleData !== cfg.data ? fetchCodePreview(paramsFor(sampleData)) : null,
+        ]);
+        if (!rawBlob) return;
+        const urls = previewUrls[fieldName];
+        [urls.raw, urls.sample].forEach((url) => url && URL.revokeObjectURL(url));
+        urls.raw = URL.createObjectURL(rawBlob);
+        urls.sample = sampleBlob ? URL.createObjectURL(sampleBlob) : null;
+        showCodeImages();
       }
 
       function applyCodeConfigChange() {
@@ -3389,9 +3413,19 @@
       }
 
       window.LabelEditorRules.init(document.getElementById("rulesPanel"));
+      // La muestra llega después de la primera vista previa de los códigos:
+      // al cargarla se piden de nuevo (con su imagen de muestra).
+      let codeSamplesFetched = false;
       window.LabelEditorMarkers.initSamplesToggle(
         document.getElementById("samplesToggle"),
-        () => applyRenderMetrics(),
+        () => {
+          if (!codeSamplesFetched) {
+            codeSamplesFetched = true;
+            refreshCodePreview("qr");
+            refreshCodePreview("barcode");
+          }
+          applyRenderMetrics();
+        },
       );
       window.LabelEditorMarkers.initSequencePanel(document.getElementById("sequencePanel"));
 

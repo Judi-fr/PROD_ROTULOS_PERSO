@@ -33,8 +33,12 @@ class PublicTrackingTests(APITestCase):
         self.assertEqual(response.data["business"], "Bazar Las Lilas")
         self.assertEqual(response.data["number"], "501")
         self.assertEqual(response.data["status"], "created")
-        self.assertEqual(response.data["destination"], "Córdoba, Córdoba")
+        self.assertEqual(response.data["destination"], "Córdoba")
         self.assertEqual([event["status"] for event in response.data["events"]], ["created"])
+
+    def test_destino_con_ciudad_distinta_de_la_provincia_lleva_las_dos(self):
+        Address.objects.filter(pk=self.address.pk).update(city="Villa María", state="Córdoba")
+        self.assertEqual(self.get(tracking_token(self.order)).data["destination"], "Villa María, Córdoba")
 
     def test_nunca_muestra_quien_recibe_ni_la_direccion(self):
         body = str(self.get(tracking_token(self.order)).data)

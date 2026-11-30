@@ -250,7 +250,10 @@
       frame.classList.add("shape-img-missing");
       frame.querySelector("img")?.remove();
       const note = document.createElement("span");
-      note.textContent = "Imagen no disponible";
+      // El logo de un comercio que todavía no cargó el suyo no es una imagen
+      // rota: es su lugar ("Subir logo" o Mi comercio → Datos lo completan).
+      note.textContent = shape.image === "logo" ? "Tu logo" : "Imagen no disponible";
+      if (shape.image === "logo") frame.title = "Cargá tu logo con «Subir logo» o en Mi comercio → Datos del comercio.";
       frame.appendChild(note);
     };
     if (url) {

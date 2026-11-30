@@ -4,6 +4,7 @@ from rest_framework import serializers
 
 from apps.accounts.teams import contact_email as owner_contact_email
 from apps.accounts.teams import data_owner
+from apps.integrations.providers import get_provider
 
 from .models import Address, ImportMapping, Order, OrderImport, OrderStatusEvent
 from .public_tracking import public_tracking_url
@@ -58,9 +59,22 @@ class OrderSerializer(serializers.ModelSerializer):
     status_events = OrderStatusEventSerializer(many=True, read_only=True)
     store_platform = serializers.CharField(source="store_connection.platform", read_only=True, default=None)
     store_name = serializers.CharField(source="store_connection.name", read_only=True, default=None)
+    # Si al despacharlo la tienda recibe el estado y el seguimiento (Empretienda
+    # no tiene API: se carga a mano en su panel). ``None`` = pedido sin tienda.
+    store_receives_tracking = serializers.SerializerMethodField()
     # El link de seguimiento para mandarle al comprador ("Copiar link de
     # seguimiento" en Mis pedidos): el mismo que lleva el QR del rótulo.
     public_tracking_url = serializers.SerializerMethodField()
+
+    def get_store_receives_tracking(self, order):
+        connection = order.store_connection
+        if connection is None:
+            return None
+        try:
+            provider = get_provider(connection.platform)
+        except ValueError:
+            return False
+        return provider.fulfillment_status_for(Order.Status.DISPATCHED) is not None
 
     def get_public_tracking_url(self, order):
         return public_tracking_url(order) if order.pk else None
@@ -84,6 +98,7 @@ class OrderSerializer(serializers.ModelSerializer):
             "store_connection",
             "store_platform",
             "store_name",
+            "store_receives_tracking",
             "external_number",
             "contact_email",
             "contact_phone",

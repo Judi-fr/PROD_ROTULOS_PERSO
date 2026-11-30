@@ -157,3 +157,22 @@ class BuildLabelContextOrderDataTests(TestCase):
 
         for sensitive in ("comprador@example.com", "1155554444", "campera de cuero"):
             self.assertNotIn(sensitive, values)
+
+
+class BuildLabelContextLocalityTests(TestCase):
+    """La localidad no repite la ciudad cuando se llama como su provincia
+    (las tiendas cargan CABA así en los dos campos)."""
+
+    def setUp(self):
+        self.owner = User.objects.create_user(username="comercio@example.com", email="comercio@example.com")
+
+    def _context(self, city, state):
+        address = Address.objects.create(user=self.owner, recipient_name="Ana", street="Mitre", city=city, state=state)
+        return build_label_context(order=Order.objects.create(user=self.owner, address=address))
+
+    def test_caba_en_los_dos_campos_sale_una_vez(self):
+        caba = "Ciudad Autónoma de Buenos Aires"
+        self.assertEqual(self._context(caba, caba)["localidad"], caba)
+
+    def test_ciudad_y_provincia_distintas_salen_las_dos(self):
+        self.assertEqual(self._context("Vicente López", "Buenos Aires")["localidad"], "Vicente López, Buenos Aires")

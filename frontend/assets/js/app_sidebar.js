@@ -378,6 +378,46 @@
     draw();
   }
 
+  // Una escritura que salió bien (imprimir, despachar, cancelar, importar…)
+  // puede cambiar los números: se olvidan los guardados y se piden de nuevo,
+  // un rato después para juntar varias seguidas. Sin esto, después de
+  // imprimir un lote "Imprimir" seguía en 7 hasta el minuto del caché.
+  function forgetCounts() {
+    try {
+      Object.keys(sessionStorage)
+        .filter((key) => key.startsWith("appSidebarCounts:"))
+        .forEach((key) => sessionStorage.removeItem(key));
+    } catch {
+      /* sin almacenamiento: no hay nada guardado */
+    }
+  }
+  let countsTimer = null;
+  function refreshCountsSoon() {
+    forgetCounts();
+    clearTimeout(countsTimer);
+    countsTimer = setTimeout(() => {
+      if (currentUser && window.Auth && window.Auth.hasSession()) loadCounts(currentUser);
+    }, 800);
+  }
+  if (typeof window.fetch === "function" && !window.__sidebarCountsWatch) {
+    window.__sidebarCountsWatch = true;
+    const previousFetch = window.fetch;
+    window.fetch = async (...args) => {
+      const response = await previousFetch(...args);
+      try {
+        const request = args[0];
+        const url = String(request && request.url ? request.url : request);
+        const method = String((args[1] && args[1].method) || (request && request.method) || "GET").toUpperCase();
+        if (method !== "GET" && response.ok && url.startsWith(API) && !url.includes("/auth/")) {
+          refreshCountsSoon();
+        }
+      } catch {
+        /* nunca romper el pedido por los números del menú */
+      }
+      return response;
+    };
+  }
+
   // Lo llama topbar.js cada vez que dibuja la barra superior (con el usuario
   // fresco cuando la página lo trae).
   function render(user) {

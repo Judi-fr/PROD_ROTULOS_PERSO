@@ -8,6 +8,7 @@ from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 
 from apps.accounts.teams import business_display_name
+from apps.common.text import city_and_state
 from apps.labels.label_rendering import sender_fields, sender_logo
 
 from .models import Order
@@ -34,7 +35,7 @@ class PublicTrackingView(APIView):
         store = order.store_connection
         logo = sender_logo(order.user, store)
         address = order.address
-        destination = ", ".join(part for part in (address.city, address.state) if part) if address else ""
+        destination = city_and_state(address.city, address.state) if address else ""
         return Response(
             {
                 "business": sender_fields(order.user, store)["remitente"] or business_display_name(order.user),

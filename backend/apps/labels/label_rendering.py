@@ -42,6 +42,7 @@ from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen import canvas as pdf_canvas
 
 from apps.accounts.teams import business_display_name
+from apps.common.text import city_and_state
 
 from .design_shapes import parse_hex, resolve_color, shape_rule_target
 from .text_style import (
@@ -366,7 +367,7 @@ def build_label_context(order=None, label=None):
     if address is not None:
         context["domicilio"] = " ".join(filter(None, [address.street, address.number]))
         context["cp"] = address.postal_code or ""
-        context["localidad"] = ", ".join(filter(None, [address.city, address.state]))
+        context["localidad"] = city_and_state(address.city, address.state)
         # Piso/depto, barrio o indicaciones: en pedidos de tienda el piso llega
         # acá (ver TiendanubeProvider.normalize_order).
         context["referencia"] = address.reference or ""
@@ -476,7 +477,7 @@ def build_shipment_context(shipment, store=None):
         "destinatario": shipment.recipient_name,
         "domicilio": " ".join(filter(None, [shipment.street, shipment.number])),
         "referencia": shipment.reference or "",
-        "localidad": ", ".join(filter(None, [shipment.city, shipment.state])),
+        "localidad": city_and_state(shipment.city, shipment.state),
         "cp": shipment.postal_code or "",
         "pais": shipment.country or "",
         "pedido": f"Pedido #{shipment.order_number}" if shipment.order_number else "",
