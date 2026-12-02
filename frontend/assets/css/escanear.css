@@ -60,6 +60,24 @@
   color: var(--n-300);
 }
 
+/* Título de cada tarjeta con su ícono. */
+.profile-card-title > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.profile-card-title .ph {
+  font-size: var(--text-lg);
+  color: var(--muted);
+}
+
+.scan-hint-dark {
+  margin: 8px 0 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
 #stopCameraBtn {
   align-self: flex-start;
 }

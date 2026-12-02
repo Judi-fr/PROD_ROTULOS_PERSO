@@ -513,6 +513,10 @@ INTEGRATIONS_PUBLIC_BASE_URL = env("INTEGRATIONS_PUBLIC_BASE_URL", default="")
 INTEGRATIONS_INITIAL_IMPORT_DAYS = env.int("INTEGRATIONS_INITIAL_IMPORT_DAYS", default=30)
 # Pedidos por página al importar (máximo de la API de Tiendanube: 200).
 TIENDANUBE_ORDERS_PAGE_SIZE = env.int("TIENDANUBE_ORDERS_PAGE_SIZE", default=200)
+# Cada cuánto el worker repasa los pedidos modificados de una tienda Tiendanube
+# y vuelve a registrar sus webhooks (por si quedaron en un dominio viejo o
+# Tiendanube los dio de baja). Ver TiendanubeProvider.list_updated_orders_page.
+TIENDANUBE_RECONCILE_MINUTES = env.int("TIENDANUBE_RECONCILE_MINUTES", default=15)
 
 # Rótulos que pide la tienda desde su propio admin (apps.integrations.providers.tiendanube.labels).
 # Plazo propio para resolver un rótulo: pasado esto se informa "falló" con el

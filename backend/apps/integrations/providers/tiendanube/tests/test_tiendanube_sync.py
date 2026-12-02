@@ -25,6 +25,7 @@ from apps.integrations.stores import (
     claim_store,
     connect_store,
     enqueue_initial_import,
+    enqueue_due_reconciliations,
     enqueue_store_setup,
     make_claim_token,
 )
@@ -359,3 +360,94 @@ class TiendanubeInitialImportTests(TiendanubeTestCase):
         process_due_events()
 
         self.assertEqual(Order.objects.count(), 1)
+
+
+@override_settings(
+    **TEST_SETTINGS,
+    INTEGRATIONS_PUBLIC_BASE_URL=PUBLIC_BASE_URL,
+    TIENDANUBE_ORDERS_PAGE_SIZE=2,
+    TIENDANUBE_RECONCILE_MINUTES=15,
+)
+class TiendanubeReconcileTests(TiendanubeTestCase):
+    """Los webhooks solos no alcanzaban: con los de un dominio viejo (o dados
+    de baja por Tiendanube) los pedidos no entraban nunca y no había cómo
+    traerlos. El repaso los trae y vuelve a registrar los webhooks."""
+
+    def test_el_repaso_trae_los_pedidos_modificados_y_registra_los_webhooks(self):
+        old_url = "https://viejo.ts.net:8443/api/v1/integrations/tiendanube/webhooks/"
+        self.api.set("GET", "webhooks", 200, [{"id": 1, "event": "order/created", "url": old_url}])
+        self.api.set("POST", "webhooks", 201, {})
+        pages = {1: [tiendanube_order(id=1), tiendanube_order(id=2)], 2: [tiendanube_order(id=3)]}
+        self.api.set_handler("GET", "orders", lambda params: (200, pages[params["page"]]))
+
+        self.assertEqual(enqueue_due_reconciliations(), 1)
+        process_due_events()  # página 1 -> encola la 2
+        process_due_events()
+
+        self.assertEqual(sorted(Order.objects.values_list("external_id", flat=True)), ["1", "2", "3"])
+        calls = self.api.calls_to("GET", "orders")
+        self.assertEqual([call["params"]["page"] for call in calls], [1, 2])
+        self.assertIn("updated_at_min", calls[0]["params"])
+        self.assertNotIn("created_at_min", calls[0]["params"])
+        posted = {call["json"]["event"] for call in self.api.calls_to("POST", "webhooks")}
+        self.assertIn("order/created", posted)  # el del dominio viejo no cuenta
+        self.assertTrue(
+            all(call["json"]["url"] == EXPECTED_WEBHOOK_URL for call in self.api.calls_to("POST", "webhooks"))
+        )
+        self.assertFalse(IntegrationEvent.objects.exclude(status=IntegrationEvent.Status.DONE).exists())
+
+    def test_no_repasa_de_nuevo_antes_de_tiempo(self):
+        self.assertEqual(enqueue_due_reconciliations(), 1)
+        self.assertEqual(enqueue_due_reconciliations(), 0)
+
+
+@override_settings(**TEST_SETTINGS, INTEGRATIONS_PUBLIC_BASE_URL=PUBLIC_BASE_URL)
+class TiendanubeSyncOrdersButtonTests(TiendanubeTestCase):
+    def url(self, store):
+        return f"/api/v1/integrations/stores/{store.pk}/sync-orders/"
+
+    def test_traer_pedidos_ahora_registra_webhooks_e_importa(self):
+        self.api.set("GET", "webhooks", 200, [])
+        self.api.set("POST", "webhooks", 201, {})
+        self.api.set_handler("GET", "orders", lambda params: (200, [tiendanube_order(id=7)]))
+        self.client.force_authenticate(self.owner)
+
+        response = self.client.post(self.url(self.connection))
+        again = self.client.post(self.url(self.connection))
+
+        self.assertEqual(response.status_code, 202, response.content)
+        self.assertEqual(again.status_code, 202)
+        self.assertEqual(IntegrationEvent.objects.filter(event_type=STORE_SETUP_EVENT).count(), 1)
+        process_due_events()  # setup -> encola la importación
+        process_due_events()
+        self.assertEqual(list(Order.objects.values_list("external_id", flat=True)), ["7"])
+
+    def test_tienda_desconectada_400(self):
+        self.connection.status = StoreConnection.Status.REVOKED
+        self.connection.save()
+        self.client.force_authenticate(self.owner)
+
+        response = self.client.post(self.url(self.connection))
+
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(IntegrationEvent.objects.exists())
+
+    def test_empretienda_no_tiene_api(self):
+        store = StoreConnection.objects.create(
+            owner=self.owner_biz, platform="empretienda", external_store_id="x.empretienda.com.ar", name="E"
+        )
+        self.client.force_authenticate(self.owner)
+
+        response = self.client.post(self.url(store))
+
+        self.assertEqual(response.status_code, 400)
+
+    def test_tienda_de_otro_comercio_404(self):
+        other = make_user("otro@example.com")
+        new_business(other)
+        self.client.force_authenticate(other)
+
+        response = self.client.post(self.url(self.connection))
+
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(IntegrationEvent.objects.exists())

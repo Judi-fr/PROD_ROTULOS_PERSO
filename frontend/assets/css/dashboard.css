@@ -415,6 +415,20 @@
 
 .onboarding-hide {
   color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: var(--radius-sm);
+}
+
+.onboarding-hide:hover {
+  color: var(--ink);
+  background: var(--surface-2);
+}
+
+/* Oculto: queda solo la línea del título con "Mostrar". */
+.onboarding.is-collapsed {
+  padding: 10px 20px;
 }
 
 .onboarding-progress {

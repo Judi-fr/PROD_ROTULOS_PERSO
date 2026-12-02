@@ -295,3 +295,85 @@ class RatesCallbackDiagnosticTests(CarrierOptionsTestCase):
 
         with self.assertNoLogs("apps.integrations.providers.tiendanube.rates", level="WARNING"):
             rates.quote(self.connection, self.cart([{"code": "standard"}]))
+
+
+@override_settings(**CARRIER_SETTINGS)
+class ShippingCarrierButtonTests(CarrierOptionsTestCase):
+    """"Mostrar el envío en el checkout" en tiendas.html: lo mismo que el
+    comando ``register_store_carrier``, pero lo decide el comerciante sin
+    pasar por el servidor (POST stores/<id>/shipping-carrier/)."""
+
+    def url(self, store=None):
+        return f"/api/v1/integrations/stores/{(store or self.connection).pk}/shipping-carrier/"
+
+    def store_payload(self):
+        response = self.client.get(f"/api/v1/integrations/stores/{self.connection.pk}/", **auth_headers_for(self.owner))
+        return response.json()["checkout_carrier"]
+
+    def test_sin_tarifas_no_registra_y_lo_explica(self):
+        self.assertEqual(self.store_payload(), {"registered": False, "has_prices": False, "options": None})
+
+        response = self.client.post(self.url(), **auth_headers_for(self.owner))
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("tarifas", response.json()["detail"])
+        self.assertEqual(self.api.calls_to("POST", "shipping_carriers"), [])
+
+    def test_con_tarifas_registra_el_carrier_y_sus_opciones(self):
+        self.rate()
+
+        response = self.client.post(self.url(), **auth_headers_for(self.owner))
+
+        self.assertEqual(response.status_code, 200, response.content)
+        state = response.json()["checkout_carrier"]
+        self.assertTrue(state["registered"])
+        self.assertTrue(state["has_prices"])
+        self.assertEqual(state["options"]["status"], "synced")
+        self.assertEqual(len(self.api.calls_to("POST", "shipping_carriers")), 1)
+        self.assertEqual([item["code"] for item in self.created()], ["standard"])
+
+    def test_registrar_de_nuevo_actualiza_el_que_ya_esta(self):
+        self.rate()
+        self.client.post(self.url(), **auth_headers_for(self.owner))
+        self.api.set("GET", "shipping_carriers", 200, [{"id": CARRIER_ID, "name": "Rótulos"}])
+        self.api.set("PUT", f"shipping_carriers/{CARRIER_ID}", 200, {"id": CARRIER_ID, "name": "Rótulos"})
+
+        response = self.client.post(self.url(), **auth_headers_for(self.owner))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(self.api.calls_to("POST", "shipping_carriers")), 1)
+
+    def test_tiendanube_rechaza_502(self):
+        self.rate()
+        self.api.set("POST", "shipping_carriers", 422, {"description": "shipping not enabled for app"})
+
+        response = self.client.post(self.url(), **auth_headers_for(self.owner))
+
+        self.assertEqual(response.status_code, 502)
+        self.connection.refresh_from_db()
+        self.assertNotIn(store_labels.CARRIER_ID_PREFERENCE, self.connection.preferences or {})
+
+    def test_otra_plataforma_400_y_sin_campo(self):
+        from apps.integrations.models import StoreConnection
+
+        woo = StoreConnection.objects.create(
+            owner=self.owner_biz, platform="woocommerce", external_store_id="https://w.example.com", name="W"
+        )
+
+        response = self.client.post(self.url(woo), **auth_headers_for(self.owner))
+        detail = self.client.get(f"/api/v1/integrations/stores/{woo.pk}/", **auth_headers_for(self.owner))
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIsNone(detail.json()["checkout_carrier"])
+
+    def test_tienda_de_otro_comercio_404(self):
+        from apps.integrations.tests.helpers import make_user
+
+        self.rate()
+        other = make_user("otro@example.com")
+        new_business(other)
+
+        response = self.client.post(self.url(), **auth_headers_for(other))
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(self.api.calls_to("POST", "shipping_carriers"), [])

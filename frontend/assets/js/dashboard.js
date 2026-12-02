@@ -412,31 +412,41 @@ function onboardingHidden() {
   }
 }
 
-function renderOnboarding(onboarding) {
+function renderOnboarding(onboarding, collapsed = onboardingHidden()) {
   const box = document.getElementById("onboardingBox");
   if (!box) return;
-  if (!onboarding || onboarding.done >= onboarding.total || onboardingHidden()) {
+  if (!onboarding || onboarding.done >= onboarding.total) {
     box.hidden = true;
     return;
   }
   box.innerHTML = "";
+  box.classList.toggle("is-collapsed", collapsed);
   const head = document.createElement("div");
   head.className = "onboarding-head";
   const title = document.createElement("h2");
   title.textContent = `Primeros pasos · ${onboarding.done} de ${onboarding.total}`;
-  const hide = document.createElement("button");
-  hide.type = "button";
-  hide.className = "onboarding-hide";
-  hide.textContent = "Ocultar";
-  hide.addEventListener("click", () => {
+  // Oculto queda una sola línea con "Mostrar", para poder volver a verlo.
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.className = "onboarding-hide";
+  toggle.setAttribute("aria-expanded", collapsed ? "false" : "true");
+  toggle.innerHTML = collapsed
+    ? '<i class="ph ph-caret-down" aria-hidden="true"></i> Mostrar'
+    : '<i class="ph ph-caret-up" aria-hidden="true"></i> Ocultar';
+  toggle.addEventListener("click", () => {
     try {
-      localStorage.setItem(ONBOARDING_HIDDEN_KEY, "1");
+      if (collapsed) localStorage.removeItem(ONBOARDING_HIDDEN_KEY);
+      else localStorage.setItem(ONBOARDING_HIDDEN_KEY, "1");
     } catch (err) {
-      /* sin almacenamiento: solo se oculta por ahora */
+      /* sin almacenamiento: solo cambia por ahora */
     }
-    box.hidden = true;
+    renderOnboarding(onboarding, !collapsed);
+    box.querySelector(".onboarding-hide")?.focus();
   });
-  head.append(title, hide);
+  head.append(title, toggle);
+  box.appendChild(head);
+  box.hidden = false;
+  if (collapsed) return;
 
   const progress = document.createElement("div");
   progress.className = "onboarding-progress";
@@ -469,7 +479,7 @@ function renderOnboarding(onboarding) {
     }
     list.appendChild(item);
   });
-  box.append(head, progress, list);
+  box.append(progress, list);
   // Sin tienda todavía: probar con pedidos inventados y llegar a imprimir el
   // primer rótulo en un minuto (POST /orders/sample/, utils.js).
   const storeStep = onboarding.steps.find((step) => step.key === "store");

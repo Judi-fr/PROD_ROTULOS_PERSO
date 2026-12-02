@@ -62,6 +62,23 @@ class StoreConnectionSerializer(serializers.ModelSerializer):
     # se decida solo, ver apps.carriers.store_dispatch).
     dispatch_carrier = serializers.SerializerMethodField()
 
+    # Tiendanube: si la app ya figura como medio de envío de la tienda (su
+    # checkout nos pide el precio) y si hay con qué cotizar. ``null`` en las
+    # otras plataformas. Se registra con ``stores/<id>/shipping-carrier/``.
+    checkout_carrier = serializers.SerializerMethodField()
+
+    def get_checkout_carrier(self, connection):
+        if connection.platform != StoreConnection.Platform.TIENDANUBE:
+            return None
+        from .providers.tiendanube import carrier_options
+
+        preferences = connection.preferences or {}
+        return {
+            "registered": bool(preferences.get(store_labels.CARRIER_ID_PREFERENCE)),
+            "has_prices": shipping_rates.has_checkout_prices(connection),
+            "options": carrier_options.state(connection) or None,
+        }
+
     def get_dispatch_carrier(self, connection):
         return str((connection.preferences or {}).get("dispatch_carrier") or "")
 
@@ -89,6 +106,7 @@ class StoreConnectionSerializer(serializers.ModelSerializer):
             "supports_rates_push",
             "rates_push",
             "dispatch_carrier",
+            "checkout_carrier",
             "last_error",
             "connected_at",
             "disconnected_at",

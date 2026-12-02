@@ -1696,6 +1696,13 @@ Empretienda (no API: its exported sales spreadsheet is imported).
   The uninstall event revokes the store. `internal/store_setup` registers the provider's
   `webhook_events` then, if `supports_order_import`, enqueues `internal/import_orders`, which pages
   through the store's recent orders.
+- **Tiendanube is re-checked too (2026-12-02)**: before, its orders came only by webhook + the 30-day import at
+  connect, so a store whose webhooks pointed to an old domain (the Tailscale tunnel) or were dropped by Tiendanube
+  never got orders, with no way to recover them (QA: stores connected, "No hay pedidos de esta tienda"). Now
+  `supports_reconciliation` (`list_updated_orders_page`, `updated_at_min`, every `TIENDANUBE_RECONCILE_MINUTES` = 15),
+  which also re-registers the webhooks at today's URL. Plus "Traer pedidos ahora" on every active store with an API
+  in `tiendas.html` → `POST stores/<id>/sync-orders/` (`stores.manage`, 202): enqueues `internal/store_setup`
+  (webhooks + last 30 days), deduplicated while one is pending.
 - Status sync from the store is forward-only (see `_synced_status` above). Push-back:
   `Order.save()` → `fulfillment.notify_store_shipping_change` (only when the provider's
   `fulfillment_status_for` maps that status) → enqueues `internal/push_fulfillment` →
@@ -1757,6 +1764,12 @@ is why the view **never returns 5xx**: an unreadable cart or an unexpected excep
   **refuses if the store has no active rates** — a carrier with no table would offer a shipping method that
   never answers a price. It is manual because registering flips that store's checkout on: it is turned on
   client by client, never as a side effect of installing the app.
+  **Since 2026-12-02 the merchant does it from `tiendas.html`** (asked in QA): each active Tiendanube store card has
+  "Precio del envío en tu checkout" (`renderCheckoutCarrier`, `assets/js/tiendanube/tiendas_tiendanube.js`) →
+  `POST stores/<id>/shipping-carrier/` (`carriers.manage`, same `register_carrier`, asks to confirm the first time;
+  again = "Actualizar en Tiendanube", reuses the carrier). The store serializer exposes `checkout_carrier`
+  `{registered, has_prices, options}` (null on other platforms). Without prices the card links to the rates and the
+  carriers' checkout page instead of offering the button. Turning it off is still in Tiendanube's own panel.
 - **Carrier options (`providers/tiendanube/carrier_options.py`) — without them nothing shows.** Tiendanube
   docs: "post all your available rates, our API will filter by carrier options active" — a rate whose
   `code` has no ACTIVE option of our carrier (`/shipping_carriers/{id}/options`) is dropped silently. So
