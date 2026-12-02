@@ -210,6 +210,10 @@ REST_FRAMEWORK = {
         # (20/min sostenido son ~29.000 por día). El techo de gasto real es el
         # límite mensual configurado en la consola de Anthropic.
         "label_import_daily": env("IMPORTACION_DAILY_THROTTLE_RATE", default="100/day"),
+        # "Completar desde una foto" en Nuevo pedido (orders/photo_views.py):
+        # también llama a Claude, con sus propios topes.
+        "order_photo": env("ORDER_PHOTO_THROTTLE_RATE", default="20/min"),
+        "order_photo_daily": env("ORDER_PHOTO_DAILY_THROTTLE_RATE", default="100/day"),
         # Correos (ver auth_views): el cupo diario del SMTP es compartido; si
         # alguien lo agota, nadie más recibe resets ni verificaciones.
         "password_reset_email": env("PASSWORD_RESET_EMAIL_THROTTLE_RATE", default="3/hour"),

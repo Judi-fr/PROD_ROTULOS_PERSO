@@ -594,6 +594,41 @@
   display: none;
 }
 
+/* "Completar desde una foto" arriba del formulario. */
+.order-photo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+}
+
+.order-photo > .ph {
+  flex: none;
+  font-size: var(--text-xl);
+  color: var(--muted);
+}
+
+.order-photo p {
+  flex: 1;
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
+.order-photo .btn {
+  flex: none;
+}
+
+@media (max-width: 560px) {
+  .order-photo {
+    flex-wrap: wrap;
+  }
+}
+
 /* La dirección nueva, cargada sin salir del diálogo. */
 .new-order-address {
   margin: 0 0 12px;

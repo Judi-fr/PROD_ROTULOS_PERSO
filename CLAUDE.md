@@ -906,6 +906,15 @@ Actividad (`team.manage`; their scripts return early without it) and **Estadíst
   number/URL and the destination city/province — **never the recipient, address or contact**; bad token → 404.
   Public page `seguimiento.html` + `assets/js/seguimiento.js` (no `auth.js`, `noindex`, `no-referrer`). Listed in
   `privacidad.html`. Tests: `tests/test_public_tracking.py`.
+- **Order from a photo (2026-12-02)**: "Completar desde una foto" in the "Nuevo pedido" dialog of `pedidos.html`
+  (`fillOrderFromPhoto` in `pedidos.js`) → `POST /orders/from-photo/` (multipart `photo`, `orders.create`,
+  `photo_views.OrderFromPhotoView`, throttles `order_photo` 20/min + `order_photo_daily` 100/day). `photo_reading.py`
+  opens it with Pillow (not an image → 400, 10 MB / 40 MP caps), applies EXIF orientation, re-encodes to JPEG ≤ 2000 px
+  (no EXIF leaves) and asks Claude (same client/model/errors as `apps.processing.agent`, structured output `SCHEMA`) for
+  the DESTINATION only — never phone, email, DNI or prices. Answers `{found, fields, notes}`: `fields` uses the address
+  form's keys (piso/depto goes into `reference`) + `description`. **Creates nothing and stores no photo**: the dialog
+  fills "Dirección nueva" for the person to review and "Crear pedido" works as always. Listed in `privacidad.html`.
+  Tests (Claude mocked): `apps/orders/tests/test_order_from_photo.py`.
 - **Sample orders (2026-11-02)**: `Order.is_sample` (migration `orders/0006`). `GET/POST/DELETE /orders/sample/`
   (`sample_views.SampleOrdersView`; GET `orders.view`, writes `orders.create_manual`): POST creates 4 invented
   buyers' orders in the current business (idempotent: 200 if there are already), DELETE removes them and their

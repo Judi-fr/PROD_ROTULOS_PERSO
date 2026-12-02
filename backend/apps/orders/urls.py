@@ -9,6 +9,7 @@ Se montan bajo ``/api/v1/`` (ver config/urls.py), igual que
 from django.urls import path
 from rest_framework.routers import SimpleRouter
 
+from .photo_views import OrderFromPhotoView
 from .bulk_views import (
     BulkStatusView,
     DispatchManifestView,
@@ -48,6 +49,7 @@ urlpatterns = [
     # Carga operativa (story 20): alta manual de un envío a nombre propio o
     # (con orders.create_for_others) de otro usuario.
     path("orders/manual/", ManualOrderCreateView.as_view(), name="order-manual-create"),
+    path("orders/from-photo/", OrderFromPhotoView.as_view(), name="order-from-photo"),
     # Acciones masivas sobre los pedidos propios (ver bulk_views). Antes del
     # router: si no, "export" se tomaría como el <pk> de /orders/<pk>/.
     path("orders/bulk-status/", BulkStatusView.as_view(), name="order-bulk-status"),

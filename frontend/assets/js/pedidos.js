@@ -549,6 +549,62 @@ async function openNewOrder() {
   else document.getElementById("newAddrRecipient")?.focus();
 }
 
+// "Completar desde una foto": Claude lee la dirección de una foto o captura
+// (POST /orders/from-photo/) y la deja en "Dirección nueva" para revisarla.
+// No crea nada: el pedido se crea con "Crear pedido", como siempre.
+async function fillOrderFromPhoto(file) {
+  const button = document.getElementById("orderPhotoBtn");
+  const originalText = button.textContent;
+  button.disabled = true;
+  button.textContent = "Leyendo la foto…";
+  const msg = document.getElementById("orderFormMsg");
+  if (msg) msg.style.display = "none";
+  try {
+    const body = new FormData();
+    body.append("photo", file);
+    const response = await apiFetch(`${ORDERS_URL}from-photo/`, { method: "POST", body });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(getErrorMessage(data, "No pudimos leer la foto."));
+    if (!data.found) {
+      showFieldMessage(
+        "orderFormMsg",
+        data.notes || "No encontramos una dirección de envío en esa imagen. Probá con otra o cargala a mano.",
+        false
+      );
+      return;
+    }
+    const select = document.getElementById("orderAddressSelect");
+    select.value = NEW_ADDRESS;
+    syncNewAddressBox();
+    fillAddressFields("newAddr", data.fields);
+    const description = document.getElementById("orderDescription");
+    if (!description.value.trim() && data.fields.description) description.value = data.fields.description;
+    const missing = missingAddressFields(readAddressFields("newAddr"));
+    const note = [data.notes, missing].filter(Boolean).join(" ");
+    showFieldMessage(
+      "orderFormMsg",
+      `Listo: completamos los datos de la foto. Revisalos antes de crear el pedido.${note ? ` ${note}` : ""}`,
+      !missing
+    );
+    document.getElementById("newAddrRecipient")?.focus();
+  } catch (err) {
+    if (err.isSessionExpired) return;
+    showFieldMessage("orderFormMsg", err.message || "No pudimos leer la foto.", false);
+  } finally {
+    button.disabled = false;
+    button.textContent = originalText;
+  }
+}
+
+document.getElementById("orderPhotoBtn")?.addEventListener("click", () => {
+  document.getElementById("orderPhotoInput")?.click();
+});
+document.getElementById("orderPhotoInput")?.addEventListener("change", (event) => {
+  const file = event.target.files && event.target.files[0];
+  event.target.value = "";
+  if (file) fillOrderFromPhoto(file);
+});
+
 document.getElementById("openNewOrderBtn")?.addEventListener("click", openNewOrder);
 document.getElementById("closeNewOrderBtn")?.addEventListener("click", () => document.getElementById("newOrderDialog")?.close());
 document.getElementById("createOrderBtn")?.addEventListener("click", createOrder);
