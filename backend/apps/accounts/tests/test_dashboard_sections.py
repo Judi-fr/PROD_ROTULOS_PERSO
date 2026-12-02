@@ -41,7 +41,7 @@ class DashboardSectionTests(APITestCase):
         self.assertEqual(data["business"]["url"], "equipo.html")
         self.assertEqual(
             [link["url"] for link in data["business"]["links"]],
-            ["equipo.html#estadisticas", "equipo.html#miembros", "equipo.html#actividad"],
+            ["estadisticas.html", "equipo.html#miembros", "equipo.html#actividad"],
         )
 
     def test_employee_sees_only_what_their_accesses_allow(self):
@@ -57,7 +57,7 @@ class DashboardSectionTests(APITestCase):
     def test_employee_with_only_some_stats_gets_the_stats_link(self):
         employee, _ = add_employee(self.owner, "st@example.com", accesses=["orders.view", "stats.buyers"])
         data = sections(self.client, employee)
-        self.assertEqual([link["url"] for link in data["business"]["links"]], ["equipo.html#estadisticas"])
+        self.assertEqual([link["url"] for link in data["business"]["links"]], ["estadisticas.html"])
 
     def test_carriers_only_opens_stores_section_on_rates(self):
         employee, _ = add_employee(self.owner, "c@example.com", accesses=["carriers"])

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="X-UA-Compatible" content="ie=edge" />
+
+    <title>Estadísticas</title>
+    <link rel="icon" type="image/svg+xml" href="assets/images/favicon.svg" />
+    <link rel="apple-touch-icon" href="assets/images/apple-touch-icon.png" />
+    <meta name="theme-color" content="#308028" />
+    <link rel="stylesheet" href="assets/css/ui.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/regular/style.css" />
+
+    <link
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+
+    <link rel="stylesheet" href="assets/css/base.css" />
+    <link rel="stylesheet" href="assets/css/app.css" />
+    <link rel="stylesheet" href="assets/css/estadisticas_comercio.css" />
+  </head>
+  <body data-requires="stats.dispatch,stats.carriers,stats.buyers">
+    <div class="layout">
+      <header class="topbar" id="appTopbar"></header>
+
+      <main class="main">
+        <div class="main-heading">
+          <h1>Estadísticas</h1>
+          <p>Cómo le va a tu comercio: cuánto tardás en despachar, con qué transportistas y a dónde enviás.</p>
+        </div>
+
+        <p id="pageMessage" class="page-message" role="status" aria-live="polite" style="display:none;"></p>
+
+        <!-- Antes una pestaña de Mi comercio y la parte de abajo del Inicio
+             (2026-12-02): ahora su propia página. estadisticas_comercio.js,
+             GET /orders/stats/: cada bloque aparece si la persona tiene su acceso. -->
+        <div data-panel="estadisticas">
+          <div class="stats-toolbar">
+            <p class="stats-intro">Solo cuenta los pedidos de las tiendas que ves.</p>
+            <div class="stats-period" role="group" aria-label="Período">
+              <button type="button" class="stats-period-btn" data-days="7" aria-pressed="false">7 días</button>
+              <button type="button" class="stats-period-btn" data-days="30" aria-pressed="true">30 días</button>
+              <button type="button" class="stats-period-btn" data-days="90" aria-pressed="false">90 días</button>
+            </div>
+          </div>
+          <div id="statsContent">
+            <span class="app-skeleton" role="status" aria-label="Cargando…"><span></span><span></span><span></span></span>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <script src="assets/js/config.js"></script>
+    <script src="assets/js/auth.js"></script>
+    <script src="assets/js/utils.js"></script>
+    <script src="assets/js/topbar.js"></script>
+    <script src="assets/js/estadisticas_comercio.js"></script>
+  </body>
+</html>

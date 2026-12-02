@@ -2102,6 +2102,19 @@ and the email moved under the name (no Email column; email order stays in "Orden
   `comercio_inicio.html`; `app_sidebar.js` (`buildDisabledItem`) draws them grey with a lock and, on click, asks
   "Para usar X primero necesitás un comercio" with "Crear o sumarme a un comercio" → `comercio_inicio.html`. Each admin page's heading is `.page-head`/`.page-head-actions` in
   `gestionuser.css` (it was `.topbar`, which clashed with the shared bar).
+- **Inicio trimmed and settings in one place (2026-12-02, mockup approved by the user: "mucha información innecesaria"
+  + "agrupá todas las opciones de configuración y de ajustes en una opción")**. Inicio (`dashboard.html`) keeps only the
+  title, Primeros pasos, the four numbers (no hint line), "Qué hacer ahora" (delayed orders, print/dispatch ONLY with
+  their button — without it they repeated the numbers — shipment problems and notices) and La semana; gone: the date,
+  "Tu ingreso anterior" (it's in Seguridad), "Actualizado hace…" and the period stats. **Estadísticas** is its own page,
+  `estadisticas.html` (same `estadisticas_comercio.js` + css; the Mi comercio tab was removed and
+  `equipo.html#estadisticas` redirects there), a main sidebar item `stats`. **Configuración** (`configuracion.html` +
+  `configuracion.js` + `configuracion.css`, sidebar item `settings`, `place: bottom`, icon `gear-six`) replaces the
+  sidebar's Tiendas, Transportistas y tarifas and Mi comercio, and Impresoras leaves Imprimir: groups from
+  `dashboard_sections.build_settings(user)` (also `settings` in `GET users/me/dashboard/`; Mi comercio y equipo,
+  Tiendas, Transportistas y tarifas, Impresión; each link with its page's permission, a group with none is dropped),
+  `SETTINGS_PAGES` mark it active. Without a business it points to `comercio_inicio.html` (not greyed). The pages
+  themselves didn't change. `docs/guia-primer-cliente.md` and the FAQ name the new paths. Tests: `test_sidebar.py`.
 - **Platform summary, the admin's home (2026-11-19)**: `resumen_plataforma.html` + `assets/js/resumen_plataforma.js`, built
   with the merchant home's pieces (`dashboard.css`, `dashboard_week.js`). `GET /api/v1/admin/overview/`
   (`accounts/platform_overview_views.py`) answers `allowed` and only the blocks the caller may see, each with the

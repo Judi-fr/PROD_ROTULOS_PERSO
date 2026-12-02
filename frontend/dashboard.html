@@ -28,20 +28,12 @@
       <header class="topbar" id="appTopbar"></header>
 
       <main class="main">
-        <!-- Cabecera: la fecha y el título; a la derecha, el período de las
-             estadísticas de abajo (dashboard.js, loadStats). La navegación es la
-             barra lateral (app_sidebar.js) y el buscador, Ctrl+K. -->
-        <div class="dash-head">
-          <div class="main-heading">
-            <span class="dash-date" id="dashboardDate"></span>
-            <h1 id="dashboardTitle">Hoy</h1>
-            <p class="dash-previous" id="previousLogin" hidden></p>
-          </div>
-          <div class="period-switch" id="periodSwitch" role="group" aria-label="Período de las estadísticas" hidden>
-            <button type="button" data-days="7" aria-pressed="false">7 días</button>
-            <button type="button" data-days="30" aria-pressed="true">30 días</button>
-            <button type="button" data-days="90" aria-pressed="false">90 días</button>
-          </div>
+        <!-- Cabecera: solo el título (2026-12-02: la fecha, el ingreso
+             anterior y el período de las estadísticas se fueron; las
+             estadísticas tienen su página, estadisticas.html). La navegación es
+             la barra lateral (app_sidebar.js) y el buscador, Ctrl+K. -->
+        <div class="main-heading">
+          <h1 id="dashboardTitle">Hoy</h1>
         </div>
 
         <p id="dashboardMessage" class="dashboard-message" role="status" aria-live="polite" style="display:none;"></p>
@@ -91,35 +83,11 @@
           <section id="todoBox" class="todo dash-card" aria-labelledby="todoTitle" hidden>
             <div class="todo-head">
               <h2 class="todo-title" id="todoTitle">Qué hacer ahora</h2>
-              <span class="today-updated" id="todayUpdated" aria-live="off"></span>
             </div>
             <ul class="todo-list" id="todoList"></ul>
           </section>
         </div>
 
-        <!-- Estadísticas del período (GET /orders/stats/?days=): cada bloque
-             solo si el miembro tiene ese permiso (stats.dispatch, stats.carriers,
-             stats.buyers). Las mismas cuentas que Mi comercio → Estadísticas. -->
-        <div class="dash-row" id="statsRow" hidden>
-          <section id="dispatchCard" class="dash-card stat-card" aria-labelledby="dispatchTitle" hidden>
-            <h2 class="todo-title" id="dispatchTitle">Despacho en 24 h</h2>
-            <p class="stat-sub" id="dispatchSub"></p>
-            <div class="gauge" id="dispatchGauge"></div>
-            <dl class="stat-foot" id="dispatchFoot"></dl>
-          </section>
-
-          <section id="carriersCard" class="dash-card stat-card dash-card-wide" aria-labelledby="carriersTitle" hidden>
-            <h2 class="todo-title" id="carriersTitle">Transportistas</h2>
-            <p class="stat-sub" id="carriersSub"></p>
-            <div class="table-scroll" id="carriersTable"></div>
-          </section>
-
-          <section id="buyersCard" class="dash-card stat-card" aria-labelledby="buyersTitle" hidden>
-            <h2 class="todo-title" id="buyersTitle">A dónde enviás</h2>
-            <p class="stat-sub" id="buyersSub"></p>
-            <ul class="state-bars" id="buyersBars"></ul>
-          </section>
-        </div>
       </main>
     </div>
 

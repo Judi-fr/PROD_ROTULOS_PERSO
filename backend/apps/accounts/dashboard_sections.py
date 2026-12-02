@@ -76,7 +76,7 @@ def build_sections(user):
     # cuenta (organizacion.html) queda solo para la persona, en el menú de su
     # foto. Cada herramienta aparece con su permiso; alcanza uno de ellos.
     business_links = [
-        ("Estadísticas", "equipo.html#estadisticas", ("stats.dispatch", "stats.carriers", "stats.buyers")),
+        ("Estadísticas", "estadisticas.html", ("stats.dispatch", "stats.carriers", "stats.buyers")),
         ("Miembros y perfiles", "equipo.html#miembros", ("team.manage",)),
         ("Actividad", "equipo.html#actividad", ("team.manage",)),
     ]
@@ -114,7 +114,54 @@ def build_sections(user):
 
 
 # Las secciones que son trabajo de un comercio: sin uno elegido van en gris.
-MERCHANT_SECTIONS = ("orders", "print", "design", "stores", "carriers")
+MERCHANT_SECTIONS = ("orders", "print", "design", "stats")
+
+
+# Las páginas que se abren desde Configuración: con cualquiera de ellas
+# abierta, Configuración queda marcada en la barra.
+SETTINGS_PAGES = (
+    "configuracion.html", "equipo.html", "perfiles_equipo.html", "actividad_equipo.html",
+    "comercio_inicio.html", "invitaciones.html", "tiendas.html", "integraciones.html", "rotulos_tienda.html",
+    "importar_empretienda.html", "transportista.html", "andreani.html", "tarifas_envio.html",
+    "checkout_transportistas.html", "checkout_andreani.html", "impresoras.html",
+)
+
+
+def build_settings(user):
+    """Los grupos de Configuración (``configuracion.html`` y la barra lateral):
+    ``[{key, title, icon, description, url, links: [{label, url}]}]``, cada
+    función con el mismo permiso que pide su pantalla. Un grupo sin ninguna
+    función que la persona pueda usar no aparece ("Datos del comercio" la ve
+    cualquiera del comercio)."""
+    from apps.carriers.providers import all_providers
+
+    candidates = [
+        ("business", "Mi comercio y equipo", "users-three",
+         "Los datos del comercio, quiénes trabajan en él y qué hizo cada uno.",
+         [("Datos del comercio", "equipo.html#datos", None),
+          ("Miembros y perfiles", "equipo.html#miembros", "team.manage"),
+          ("Actividad del equipo", "equipo.html#actividad", "team.manage")]),
+        ("stores", "Tiendas", "storefront",
+         "Conectá tus tiendas y elegí cómo se imprimen sus rótulos.",
+         [("Tiendas conectadas", "tiendas.html", "stores.manage"),
+          ("Rótulos pedidos por la tienda", "rotulos_tienda.html", "stores.manage")]),
+        ("carriers", "Transportistas y tarifas", "truck",
+         "Tus cuentas de transportista, tus tarifas y el precio del envío en el checkout.",
+         [*[(provider.name, f"transportista.html?carrier={provider.code}", "carriers.manage")
+            for provider in all_providers()],
+          ("Tarifas de envío", "tarifas_envio.html", "carriers.manage"),
+          ("Precio en el checkout", "checkout_transportistas.html", "carriers.manage")]),
+        ("printing", "Impresión", "printer",
+         "Las impresoras y el programa que imprime directo desde tu computadora.",
+         [("Impresoras", "impresoras.html", "printers.manage")]),
+    ]
+    groups = []
+    for key, title, icon, description, candidates_links in candidates:
+        links = _links(user, candidates_links)
+        if links:
+            groups.append({"key": key, "title": title, "icon": icon, "description": description,
+                           "url": links[0]["url"], "links": links})
+    return groups
 
 
 def build_sidebar(user):
@@ -180,7 +227,6 @@ def build_sidebar(user):
                 ("Imprimir rótulos", "imprimir_rotulos.html", "labels.batch"),
                 ("Documentos", "documentos.html", "documents.view"),
                 ("Cola de impresión", "cola_impresion.html", "labels.batch"),
-                ("Impresoras", "impresoras.html", "printers.manage"),
             ],
             badge="print" if can("labels.batch") else None,
         )
@@ -194,39 +240,22 @@ def build_sidebar(user):
             ],
             match=("editor_rotulos.html", "versiones_plantilla.html"),
         )
-    if show("stores.manage"):
-        add(
-            "stores", "Tiendas", "storefront", "tiendas.html",
-            [("Rótulos pedidos por la tienda", "rotulos_tienda.html", "orders.view")],
-            match=("integraciones.html",),
-        )
-    if show("carriers.manage"):
-        from apps.carriers.providers import all_providers
-
-        carriers = [(provider.name, f"transportista.html?carrier={provider.code}", None) for provider in all_providers()]
-        add(
-            "carriers", "Transportistas y tarifas", "truck", carriers[0][1] if carriers else "tarifas_envio.html",
-            carriers + [
-                ("Tarifas", "tarifas_envio.html", None),
-                ("Precio en el checkout", "checkout_transportistas.html", None),
-            ],
-            match=("andreani.html", "checkout_andreani.html"),
-        )
-    business = [
-        ("Datos del comercio", "equipo.html#datos", None),
-        ("Estadísticas", "equipo.html#estadisticas", None),
-        ("Miembros y perfiles", "equipo.html#miembros", None),
-        ("Actividad", "equipo.html#actividad", None),
-    ]
-    stats = any(can(key) for key in ("stats.dispatch", "stats.carriers", "stats.buyers"))
-    business = [row for row in business if row[0] == "Datos del comercio"
-                or (row[0] == "Estadísticas" and stats)
-                or (row[0] in ("Miembros y perfiles", "Actividad") and can("team.manage"))]
-    if not has_team:
-        business = []
-    # Sin comercio, "Mi comercio" es donde se crea uno o se suma a uno.
-    add("business", "Mi comercio", "users-three", "equipo.html" if has_team else "comercio_inicio.html", business,
-        match=("perfiles_equipo.html", "actividad_equipo.html", "comercio_inicio.html", "invitaciones.html"))
+    # Estadísticas (2026-12-02, antes al pie del Inicio y en una pestaña de Mi
+    # comercio): una página propia, con su período.
+    if any(can(key) for key in ("stats.dispatch", "stats.carriers", "stats.buyers")):
+        add("stats", "Estadísticas", "chart-bar", "estadisticas.html", [])
+    # Configuración (2026-12-02, pedido del usuario: "agrupá todas las opciones
+    # de configuración y de ajustes en una opción"): el comercio y su equipo,
+    # las tiendas, los transportistas y las impresoras, en una página con un
+    # grupo por tema (build_settings). Sin comercio es donde se crea uno o se
+    # suma a uno.
+    groups = build_settings(user) if has_team else []
+    add(
+        "settings", "Configuración", "gear-six", "configuracion.html" if has_team else "comercio_inicio.html",
+        [(group["title"], group["url"], None) for group in groups],
+        match=SETTINGS_PAGES,
+        place="bottom",
+    )
     add(
         "help", "Ayuda", "lifebuoy", "ayuda.html",
         [

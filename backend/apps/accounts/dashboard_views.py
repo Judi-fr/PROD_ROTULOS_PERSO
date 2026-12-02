@@ -13,7 +13,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .auth_views import team_payload, teams_payload
-from .dashboard_sections import build_sections, build_sidebar, onboarding
+from .dashboard_sections import build_sections, build_settings, build_sidebar, onboarding
 from .permissions_map import get_effective_role, user_has_permission
 
 
@@ -248,6 +248,9 @@ class DashboardView(APIView):
                 "sections": build_sections(user),
                 # La barra lateral de todas las páginas del comerciante.
                 "sidebar": build_sidebar(user),
+                # Los grupos de Configuración (configuracion.html); sin
+                # comercio no hay nada que configurar.
+                "settings": build_settings(user) if team_payload(user) else [],
                 "onboarding": onboarding(user),
                 # El comercio actual (o None: el panel manda a crear uno o a
                 # sumarse) y todos los suyos, para el selector.
