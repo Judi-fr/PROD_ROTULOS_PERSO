@@ -258,7 +258,10 @@ function orderItem(order) {
     more.push(`<button type="button" class="order-more-item" data-copy-tracking="${escapeHtml(order.public_tracking_url)}"><i class="ph ph-link" aria-hidden="true"></i>Copiar link de seguimiento</button>`);
   }
   if (order.is_cancellable) {
-    more.push(`<button type="button" class="btn-danger-text order-cancel" data-cancel-order="${escapeHtml(order.id)}">Cancelar pedido</button>`);
+    // Un pedido de Tiendanube se cancela también allá (store_receives_cancel):
+    // el diálogo lo avisa con el nombre de la tienda.
+    const cancelStore = order.store_receives_cancel ? ` data-cancel-store="${escapeHtml(order.store_name || "tu tienda")}"` : "";
+    more.push(`<button type="button" class="btn-danger-text order-cancel" data-cancel-order="${escapeHtml(order.id)}"${cancelStore}>Cancelar pedido</button>`);
   }
   const actions = more.length
     ? [`<details class="order-more"><summary title="Más acciones" aria-label="Más acciones"><i class="ph ph-dots-three" aria-hidden="true"></i></summary><div class="order-more-menu">${more.join("")}</div></details>`]
@@ -491,8 +494,12 @@ async function createOrder() {
   }
 }
 
-async function cancelOrder(id) {
-  const confirmed = await appConfirm("¿Cancelar este pedido?");
+async function cancelOrder(id, storeName = "") {
+  const confirmed = await appConfirm(
+    storeName
+      ? `¿Cancelar este pedido?\n\nTambién se cancela en ${storeName}: el comprador recibe un mail y el stock vuelve a la tienda. El cobro no se toca: si hay que devolver el dinero, hacelo desde tu tienda.`
+      : "¿Cancelar este pedido?"
+  );
   if (!confirmed) return;
 
   try {
@@ -502,7 +509,7 @@ async function cancelOrder(id) {
       throw new Error(getErrorMessage(data, "No se pudo cancelar el pedido."));
     }
     await loadOrders();
-    showMessage("Pedido cancelado.", "success");
+    showMessage(storeName ? `Pedido cancelado. Le avisamos a ${storeName}.` : "Pedido cancelado.", "success");
   } catch (err) {
     if (err.isSessionExpired) return;
     showMessage(err.message || "No se pudo cancelar el pedido.");
@@ -526,7 +533,7 @@ async function copyTrackingLink(url) {
 document.addEventListener("click", (e) => {
   const cancelBtn = e.target.closest("[data-cancel-order]");
   if (cancelBtn) {
-    cancelOrder(cancelBtn.dataset.cancelOrder);
+    cancelOrder(cancelBtn.dataset.cancelOrder, cancelBtn.dataset.cancelStore || "");
   }
   const copyBtn = e.target.closest("[data-copy-tracking]");
   if (copyBtn) copyTrackingLink(copyBtn.dataset.copyTracking);

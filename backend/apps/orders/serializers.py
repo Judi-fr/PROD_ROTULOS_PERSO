@@ -76,6 +76,19 @@ class OrderSerializer(serializers.ModelSerializer):
             return False
         return provider.fulfillment_status_for(Order.Status.DISPATCHED) is not None
 
+    # Si cancelarlo acá también lo cancela en la tienda (Tiendanube, 2026-12-02):
+    # el diálogo de "Cancelar pedido" lo avisa. ``None`` = pedido sin tienda.
+    store_receives_cancel = serializers.SerializerMethodField()
+
+    def get_store_receives_cancel(self, order):
+        connection = order.store_connection
+        if connection is None:
+            return None
+        try:
+            return bool(get_provider(connection.platform).supports_cancel_push)
+        except ValueError:
+            return False
+
     def get_public_tracking_url(self, order):
         return public_tracking_url(order) if order.pk else None
 
@@ -99,6 +112,7 @@ class OrderSerializer(serializers.ModelSerializer):
             "store_platform",
             "store_name",
             "store_receives_tracking",
+            "store_receives_cancel",
             "external_number",
             "contact_email",
             "contact_phone",

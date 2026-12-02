@@ -1705,6 +1705,15 @@ Empretienda (no API: its exported sales spreadsheet is imported).
   The uninstall event revokes the store. `internal/store_setup` registers the provider's
   `webhook_events` then, if `supports_order_import`, enqueues `internal/import_orders`, which pages
   through the store's recent orders.
+- **Cancelling here cancels in the store (2026-12-02, Tiendanube only)**: `StoreProvider.supports_cancel_push` +
+  `cancel_order(connection, order_id)`. `fulfillment.notify_store_shipping_change` enqueues `internal/push_cancel`
+  when a store order turns cancelled here (not when the cancel came FROM the store: `_skip_store_notification`), and
+  `handlers.push_cancel` calls it. Tiendanube: `POST orders/{id}/cancel {"reason": "other", "email": true,
+  "restock": true}` (buyer mailed, stock back; **the payment is not touched** — refunds stay in the store), skipped
+  if the store already has it cancelled; a rejection fails the event without marking the store in error. The order
+  serializer exposes `store_receives_cancel` and Mis pedidos' "Cancelar pedido" dialog says so. The other direction
+  (cancelled in the store → cancelled here) already came through `order/cancelled`. Other platforms don't push a
+  cancel yet (Shopify's `orderCancel` decides refunds). Tests: `tiendanube/tests/test_tiendanube_cancel.py`.
 - **Tiendanube is re-checked too (2026-12-02)**: before, its orders came only by webhook + the 30-day import at
   connect, so a store whose webhooks pointed to an old domain (the Tailscale tunnel) or were dropped by Tiendanube
   never got orders, with no way to recover them (QA: stores connected, "No hay pedidos de esta tienda"). Now
@@ -2102,19 +2111,19 @@ and the email moved under the name (no Email column; email order stays in "Orden
   `comercio_inicio.html`; `app_sidebar.js` (`buildDisabledItem`) draws them grey with a lock and, on click, asks
   "Para usar X primero necesitás un comercio" with "Crear o sumarme a un comercio" → `comercio_inicio.html`. Each admin page's heading is `.page-head`/`.page-head-actions` in
   `gestionuser.css` (it was `.topbar`, which clashed with the shared bar).
-- **Inicio trimmed and settings in one place (2026-12-02, mockup approved by the user: "mucha información innecesaria"
-  + "agrupá todas las opciones de configuración y de ajustes en una opción")**. Inicio (`dashboard.html`) keeps only the
-  title, Primeros pasos, the four numbers (no hint line), "Qué hacer ahora" (delayed orders, print/dispatch ONLY with
-  their button — without it they repeated the numbers — shipment problems and notices) and La semana; gone: the date,
-  "Tu ingreso anterior" (it's in Seguridad), "Actualizado hace…" and the period stats. **Estadísticas** is its own page,
-  `estadisticas.html` (same `estadisticas_comercio.js` + css; the Mi comercio tab was removed and
-  `equipo.html#estadisticas` redirects there), a main sidebar item `stats`. **Configuración** (`configuracion.html` +
-  `configuracion.js` + `configuracion.css`, sidebar item `settings`, `place: bottom`, icon `gear-six`) replaces the
-  sidebar's Tiendas, Transportistas y tarifas and Mi comercio, and Impresoras leaves Imprimir: groups from
-  `dashboard_sections.build_settings(user)` (also `settings` in `GET users/me/dashboard/`; Mi comercio y equipo,
-  Tiendas, Transportistas y tarifas, Impresión; each link with its page's permission, a group with none is dropped),
-  `SETTINGS_PAGES` mark it active. Without a business it points to `comercio_inicio.html` (not greyed). The pages
-  themselves didn't change. `docs/guia-primer-cliente.md` and the FAQ name the new paths. Tests: `test_sidebar.py`.
+- **What each odd function does (2026-12-02, list approved by the user)**: `dashboard_sections.FUNCTION_HINTS` (by
+  URL) adds `hint` to sidebar and section links; `app_sidebar.js` shows it as the link's tooltip and the Ctrl+K search
+  (`collectTools`, which now also indexes the sidebar) shows it and searches in it ("despachado" finds Escanear and
+  Cambiar estado). A new function whose name doesn't explain itself gets a line there.
+- **Inicio trimmed (2026-12-02, mockup approved by the user: "mucha información innecesaria")**. Inicio
+  (`dashboard.html`) keeps only the title, Primeros pasos, the four numbers (no hint line), "Qué hacer ahora" (delayed
+  orders, print/dispatch ONLY with their button — without it they repeated the numbers — shipment problems and
+  notices) and La semana; gone: the date, "Tu ingreso anterior" (it's in Seguridad), "Actualizado hace…" and the period
+  stats. **Estadísticas** is its own page, `estadisticas.html` (same `estadisticas_comercio.js` + css; the Mi comercio
+  tab was removed and `equipo.html#estadisticas` redirects there), sidebar item `stats` after Diseño de rótulos. A
+  "Configuración" item grouping Tiendas, Transportistas, Mi comercio and Impresoras was tried the same day and
+  **reverted at the user's request** (didn't like it): the sidebar keeps those sections as before. Tests:
+  `test_sidebar.py`.
 - **Platform summary, the admin's home (2026-11-19)**: `resumen_plataforma.html` + `assets/js/resumen_plataforma.js`, built
   with the merchant home's pieces (`dashboard.css`, `dashboard_week.js`). `GET /api/v1/admin/overview/`
   (`accounts/platform_overview_views.py`) answers `allowed` and only the blocks the caller may see, each with the

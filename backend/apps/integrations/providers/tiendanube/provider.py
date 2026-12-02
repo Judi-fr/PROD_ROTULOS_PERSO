@@ -191,6 +191,10 @@ class TiendanubeProvider(StoreProvider):
     # Además de los webhooks, el worker repasa cada tanto los pedidos
     # modificados y vuelve a registrar los webhooks con la URL de hoy.
     supports_reconciliation = True
+    # Cancelar un pedido acá lo cancela en Tiendanube (2026-12-02, pedido del
+    # usuario: "si cancelo un pedido desde la aplicación que le llegue a la
+    # tienda"). Lo de la tienda hacia acá ya entraba por order/cancelled.
+    supports_cancel_push = True
     order_sync_events = ORDER_SYNC_EVENTS
     uninstall_events = ("app/uninstalled",)
     extra_webhook_events = (LABEL_STATUS_EVENT,)
@@ -454,6 +458,22 @@ class TiendanubeProvider(StoreProvider):
         if not isinstance(data, list):
             raise ProviderError("Tiendanube devolvió la lista de pedidos con un formato inesperado.")
         return data
+
+    def cancel_order(self, connection, order_id):
+        """``POST /orders/{id}/cancel``. Con los valores por defecto de
+        Tiendanube: le avisa al comprador por mail y repone el stock. No toca
+        el pago (Tiendanube no reintegra al cancelar). Si la tienda ya lo tenía
+        cancelado (lo canceló el comprador, o volvió de un aviso), no se manda
+        nada."""
+        current = self.get_order(connection, order_id)
+        if _text(current.get("status")).lower() == "cancelled":
+            return current
+        return self.api_request(
+            connection,
+            "POST",
+            f"orders/{order_id}/cancel",
+            json={"reason": "other", "email": True, "restock": True},
+        )
 
     def push_fulfillment(
         self, connection, order_id, *, status, tracking_code="", tracking_url="", carrier="", notify_customer=True

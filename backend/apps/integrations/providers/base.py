@@ -195,6 +195,10 @@ class StoreProvider:
     # modificados (``list_updated_orders_page``) y vuelve a registrar los
     # webhooks (ver ``stores.enqueue_due_reconciliations``).
     supports_reconciliation = False
+    # True = cancelar un pedido acá también lo cancela en la tienda
+    # (``cancel_order``, encolado como ``internal/push_cancel`` desde
+    # ``fulfillment.notify_store_shipping_change``).
+    supports_cancel_push = False
     # False = la plataforma no tiene una URL a la que mandar al comerciante a
     # autorizar (VTEX: la clave se pega a mano): no se genera
     # ``<plataforma>/install-url/``.
@@ -282,6 +286,11 @@ class StoreProvider:
 
     def list_orders(self, connection, *, created_at_min="", page=1, per_page=200):
         """Una página de pedidos crudos (list); vacía pasada la última."""
+        raise NotImplementedError
+
+    def cancel_order(self, connection, order_id):
+        """Cancela el pedido en la tienda (solo con ``supports_cancel_push``).
+        Un pedido que la tienda ya tiene cancelado no es un error."""
         raise NotImplementedError
 
     def list_updated_orders_page(self, connection, *, updated_after, cursor="", per_page=50):

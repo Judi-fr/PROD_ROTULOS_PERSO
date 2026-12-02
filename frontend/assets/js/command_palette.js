@@ -28,7 +28,7 @@
     try {
       const response = await apiFetch(DASHBOARD_URL);
       const data = response.ok ? await response.json() : {};
-      tools = collectTools(data.sections || [], data.menu || []);
+      tools = collectTools(data.sections || [], data.menu || [], data.sidebar || []);
     } catch (err) {
       tools = [];
     }
@@ -68,7 +68,13 @@
     const toolMatches = query.length
       ? (tools || []).filter((tool) => query.every((word) => tool.haystack.includes(word))).slice(0, MAX_TOOLS)
       : [];
-    entries = toolMatches.map((tool) => ({ kind: "tool", label: tool.label, hint: tool.section, url: tool.url, icon: "arrow-square-out" }));
+    entries = toolMatches.map((tool) => ({
+      kind: "tool",
+      label: tool.label,
+      hint: tool.hint ? `${tool.section} · ${tool.hint}` : tool.section,
+      url: tool.url,
+      icon: "arrow-square-out",
+    }));
     if (orders) {
       orders.slice(0, MAX_ORDERS).forEach((order) => {
         const number = order.external_number || order.id;

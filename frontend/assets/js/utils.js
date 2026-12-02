@@ -1347,7 +1347,6 @@ const IN_PAGE_TOOLS = [
   { label: "Cambiar mi contraseña", url: "organizacion.html#perfil", section: "Mi cuenta", perm: null },
   { label: "Seguridad de la cuenta", url: "seguridad.html", section: "Mi cuenta", perm: null },
   { label: "Sesiones abiertas (cerrar sesión en otros dispositivos)", url: "seguridad.html#sesiones", section: "Mi cuenta", perm: null },
-  { label: "Configuración: comercio, tiendas, transportistas e impresoras", url: "configuracion.html", section: "Configuración", perm: null },
   { label: "Datos del comercio", url: "equipo.html#datos", section: "Mi comercio", perm: null },
   { label: "Estadísticas del comercio", url: "estadisticas.html", section: "Estadísticas", perm: "stats.dispatch" },
   { label: "Crear o sumarme a otro comercio", url: "comercio_inicio.html", section: "Mi cuenta", perm: null },
@@ -1357,7 +1356,7 @@ const IN_PAGE_TOOLS = [
   { label: "Preguntas frecuentes", url: "ayuda.html#preguntas", section: "Ayuda", perm: null },
 ];
 
-function collectTools(sections, menu) {
+function collectTools(sections, menu, sidebar = []) {
   const tools = [];
   const seen = new Map();
   const sectionOf = {};
@@ -1365,15 +1364,21 @@ function collectTools(sections, menu) {
   // tarjeta ("Exportar" / "Exportar pedidos"), el otro nombre también sirve
   // para encontrarla. Las funciones dentro de una página (IN_PAGE_TOOLS)
   // comparten la URL a propósito: esas van por nombre.
-  const add = (label, url, section, { byName = false } = {}) => {
+  // ``hint``: qué hace la función (FUNCTION_HINTS en el backend); se muestra
+  // en el resultado y también se busca en ella ("dónde despacho").
+  const add = (label, url, section, { byName = false, hint = "" } = {}) => {
     if (!label || !url) return;
     const key = byName ? `${normalizeSearch(label)}|${url}` : url;
     const existing = seen.get(key);
     if (existing) {
       existing.haystack += ` ${normalizeSearch(label)}`;
+      if (hint && !existing.hint) {
+        existing.hint = hint;
+        existing.haystack += ` ${normalizeSearch(hint)}`;
+      }
       return;
     }
-    const tool = { label, url, section: section || "", haystack: normalizeSearch(`${label} ${section || ""}`) };
+    const tool = { label, url, section: section || "", hint, haystack: normalizeSearch(`${label} ${section || ""} ${hint}`) };
     seen.set(key, tool);
     tools.push(tool);
   };
@@ -1382,9 +1387,17 @@ function collectTools(sections, menu) {
     add(section.label, section.url, "Sección");
     (section.links || []).forEach((link) => {
       sectionOf[link.url] = section.label;
-      add(link.label, link.url, section.label);
+      add(link.label, link.url, section.label, { hint: link.hint || "" });
     });
   });
+  // Las funciones de la barra lateral (las que hoy se usan para navegar),
+  // con su descripción: así "despachado" encuentra también Escanear.
+  sidebar
+    .filter((item) => !item.disabled)
+    .forEach((item) => {
+      add(item.label, item.url, "Sección");
+      (item.links || []).forEach((link) => add(link.label, link.url, item.label, { hint: link.hint || "" }));
+    });
   menu
     .filter((item) => item.enabled !== false)
     .forEach((item) => add(item.label, item.url, sectionOf[item.url] || "Otras"));

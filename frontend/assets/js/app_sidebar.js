@@ -180,6 +180,8 @@
         const anchor = document.createElement("a");
         anchor.href = entry.url;
         anchor.textContent = entry.label;
+        // Qué hace la función, si el nombre no lo dice solo (FUNCTION_HINTS).
+        if (entry.hint) anchor.title = entry.hint;
         if (pageOf(entry.url) === "estado_sistema.html") addHealthDot(anchor);
         const same = entry.url.includes("?") || entry.url.includes("#") ? entry.url === full : pageOf(entry.url) === here();
         if (same) anchor.setAttribute("aria-current", "page");
