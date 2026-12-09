@@ -221,6 +221,20 @@ not exposed at all, unlike the dev compose.
   own hook on the old domain by our secret in the `key` header and re-points it.
 - Media (`MEDIA_ROOT`) is a real volume: the generated batch PDFs and store logos live on disk, so a
   platform with an ephemeral filesystem would lose them on every redeploy.
+- **Media in S3 (ECS, 2026-12-09, `apps/common/media.py`)**: ECS has no Caddy and each task's disk is wiped when it
+  is replaced — until then logos, avatars, template images, thumbnails and batch PDFs were lost on every restart, and
+  `/media/` went to the frontend nginx (404: "Mis plantillas" showed broken thumbnails). With `MEDIA_S3_BUCKET` set,
+  `STORAGES["default"]` is `MediaS3Storage`: a **private** bucket (prefix `MEDIA_S3_PREFIX`, default `media`;
+  credentials from boto3's chain = the ECS task role, never keys in `.env`; `file_overwrite` off so two "logo.png" of
+  different businesses don't overwrite each other). Its `url()` is `/media/<name>` on our own domain, never the bucket,
+  and `public_media` (route `media/<path>`, on when `MEDIA_SERVE_PUBLIC`, default = S3 on) serves ONLY
+  `PUBLIC_MEDIA_PREFIXES` — the same list as the Caddyfile, pinned by a test — with a 5-min cache; everything else is
+  404, and private files keep leaving only through the API (`storage.open`, same as the disk). The ALB must send
+  `/media/*` to the backend. Without the variable nothing changes (disk: dev, tests, docker-compose).
+  `generate_template_thumbnails` (run at every start) also redraws thumbnails whose FILE is missing;
+  `check_media_files [--clear]` (`apps/documents`) lists rows naming a lost file and, with `--clear`, empties the
+  nullable ones (logos, avatars, previews, batch PDFs) so screens say "no logo" instead of a broken image. The monitor's
+  `disk` check probes the bucket instead of disk space. Tests: `apps/common/tests/test_media.py` (moto).
 - **Backups (2026-10-29)**: `scripts/backup.sh [label]` (database `pg_dump -Fc` + the whole media folder,
   verified before keeping, rotation `BACKUP_KEEP`, optional copy to `BACKUP_S3_URI`) and `scripts/restore.sh
   <dump> [<media>]` (validates, asks to type RESTAURAR, backs up the current state first, stops api/worker/monitor,
@@ -288,7 +302,8 @@ A new endpoint of one of those kinds must use the matching throttle.
 with `<img src>` — `labels/thumbs/`, `labels/templates/`, `labels/logos/`, `store_logos/`. Everything else
 (`documents/`, `store_labels/`, `orders/imports/`, `rotulos/`) holds buyer data and answers 404 there; it
 leaves only through authenticated API views (`documents/<id>/download/`, the signed store-label download).
-A new `upload_to` folder is closed until it is added to that list — never add one with buyer data.
+A new `upload_to` folder is closed until it is added to that list AND to `PUBLIC_MEDIA_PREFIXES`
+(`apps/common/media.py`, what Django serves when media is in S3) — never add one with buyer data.
 
 Backups: the `backup` service (`backup/`, image = `postgres:17-alpine` + restic) dumps the DB
 (`pg_dump -Fc`) and tars `media` daily into `./backups/` (a host folder, not a volume, so `down -v` can't
