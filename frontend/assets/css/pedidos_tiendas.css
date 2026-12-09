@@ -594,6 +594,41 @@
   display: none;
 }
 
+/* "Completar desde una foto" arriba del formulario. */
+.order-photo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+}
+
+.order-photo > .ph {
+  flex: none;
+  font-size: var(--text-xl);
+  color: var(--muted);
+}
+
+.order-photo p {
+  flex: 1;
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
+.order-photo .btn {
+  flex: none;
+}
+
+@media (max-width: 560px) {
+  .order-photo {
+    flex-wrap: wrap;
+  }
+}
+
 /* La dirección nueva, cargada sin salir del diálogo. */
 .new-order-address {
   margin: 0 0 12px;
@@ -854,7 +889,6 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--surface);
-  overflow: clip;
 }
 
 .order-group + .order-group {
@@ -884,7 +918,31 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--surface);
-  overflow: clip;
+}
+
+/* Sin overflow: clip en la caja (cortaba el menú "⋯" de los pedidos): las
+   esquinas se redondean en lo que va pegado al borde, para que el fondo del
+   encabezado y el de una fila seleccionada no se salgan de la curva. */
+.order-group-head {
+  border-radius: calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px) 0 0;
+}
+
+.order-group > .order-item:last-child,
+.order-group > :last-child .order-item:last-child,
+.order-list:has(> .order-item) > .order-item:last-child {
+  border-bottom-left-radius: calc(var(--radius-lg) - 1px);
+  border-bottom-right-radius: calc(var(--radius-lg) - 1px);
+}
+
+.order-list:has(> .order-item) > .order-item:first-child {
+  border-top-left-radius: calc(var(--radius-lg) - 1px);
+  border-top-right-radius: calc(var(--radius-lg) - 1px);
+}
+
+/* El menú abierto, por encima de las filas que vienen después. */
+.order-more[open] {
+  position: relative;
+  z-index: 6;
 }
 
 .orders-column .order-item,

@@ -105,6 +105,14 @@
               <p>Para un envío que no entró por una tienda: a quién va y adónde.</p>
             </header>
             <div id="newOrderForm" class="new-order-fields">
+              <!-- La dirección leída de una foto o captura (POST /orders/from-photo/):
+                   llena "Dirección nueva" para revisarla; no crea nada sola. -->
+              <div class="order-photo" id="orderPhotoBox">
+                <i class="ph ph-camera" aria-hidden="true"></i>
+                <p>¿Tenés la dirección en una foto o una captura? La leemos y completamos los datos por vos.</p>
+                <button type="button" class="btn btn-outline btn-small" id="orderPhotoBtn">Completar desde una foto</button>
+                <input type="file" id="orderPhotoInput" accept="image/*" hidden />
+              </div>
               <div class="field" id="orderAddressPick">
                 <label for="orderAddressSelect">Enviar a</label>
                 <select id="orderAddressSelect"></select>

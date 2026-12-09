@@ -210,6 +210,10 @@ REST_FRAMEWORK = {
         # (20/min sostenido son ~29.000 por día). El techo de gasto real es el
         # límite mensual configurado en la consola de Anthropic.
         "label_import_daily": env("IMPORTACION_DAILY_THROTTLE_RATE", default="100/day"),
+        # "Completar desde una foto" en Nuevo pedido (orders/photo_views.py):
+        # también llama a Claude, con sus propios topes.
+        "order_photo": env("ORDER_PHOTO_THROTTLE_RATE", default="20/min"),
+        "order_photo_daily": env("ORDER_PHOTO_DAILY_THROTTLE_RATE", default="100/day"),
         # Correos (ver auth_views): el cupo diario del SMTP es compartido; si
         # alguien lo agota, nadie más recibe resets ni verificaciones.
         "password_reset_email": env("PASSWORD_RESET_EMAIL_THROTTLE_RATE", default="3/hour"),
@@ -513,6 +517,10 @@ INTEGRATIONS_PUBLIC_BASE_URL = env("INTEGRATIONS_PUBLIC_BASE_URL", default="")
 INTEGRATIONS_INITIAL_IMPORT_DAYS = env.int("INTEGRATIONS_INITIAL_IMPORT_DAYS", default=30)
 # Pedidos por página al importar (máximo de la API de Tiendanube: 200).
 TIENDANUBE_ORDERS_PAGE_SIZE = env.int("TIENDANUBE_ORDERS_PAGE_SIZE", default=200)
+# Cada cuánto el worker repasa los pedidos modificados de una tienda Tiendanube
+# y vuelve a registrar sus webhooks (por si quedaron en un dominio viejo o
+# Tiendanube los dio de baja). Ver TiendanubeProvider.list_updated_orders_page.
+TIENDANUBE_RECONCILE_MINUTES = env.int("TIENDANUBE_RECONCILE_MINUTES", default=15)
 
 # Rótulos que pide la tienda desde su propio admin (apps.integrations.providers.tiendanube.labels).
 # Plazo propio para resolver un rótulo: pasado esto se informa "falló" con el

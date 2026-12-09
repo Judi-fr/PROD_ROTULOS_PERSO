@@ -55,6 +55,7 @@ PUSH_FULFILLMENT_EVENT = "internal/push_fulfillment"
 GENERATE_LABEL_EVENT = "internal/generate_label"
 RECONCILE_ORDERS_EVENT = "internal/reconcile_orders"
 PUSH_SHIPPING_RATES_EVENT = "internal/push_shipping_rates"
+PUSH_CANCEL_EVENT = "internal/push_cancel"
 
 
 def enqueue_store_setup(connection):

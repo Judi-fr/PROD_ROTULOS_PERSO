@@ -172,9 +172,24 @@ async function claimStore(token) {
 
 // platform: "tiendanube" | "shopify". shop: dominio de la tienda, solo
 // Shopify (el backend lo valida y lo normaliza).
+// Se abrió la pestaña de una plataforma para conectar: al volver a esta, se
+// recarga la lista para que la tienda nueva aparezca. Solo entonces: recargar
+// en cada vuelta borraría lo que se esté escribiendo en una tarjeta.
+let waitingForConnectTab = false;
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible" || !waitingForConnectTab) return;
+  waitingForConnectTab = false;
+  loadStores();
+});
+
 async function connectStore(platform, { button, shop } = {}) {
   const label = PLATFORM_LABELS[platform] || platform;
   if (button) button.disabled = true;
+  // La autorización se abre en otra pestaña: la de la app queda donde estaba.
+  // Se abre ya, en el mismo clic (después del fetch el navegador la
+  // bloquearía como pop-up); si igual la bloquea, se sigue en esta pestaña.
+  const tab = window.open("", "_blank");
   try {
     const query = shop ? `?${new URLSearchParams({ shop })}` : "";
     const response = await apiFetch(`${INTEGRATIONS_API}/${platform}/install-url/${query}`);
@@ -185,8 +200,20 @@ async function connectStore(platform, { button, shop } = {}) {
     if (!response.ok || !data.authorize_url) {
       throw connectError(getErrorMessage(data, `No se pudo iniciar la conexión con ${label}.`), response.status);
     }
-    window.location.assign(data.authorize_url);
+    if (!tab || tab.closed) {
+      window.location.assign(data.authorize_url);
+      return;
+    }
+    tab.opener = null;
+    tab.location.href = data.authorize_url;
+    waitingForConnectTab = true;
+    showConnectResult(
+      `Seguí en la pestaña de ${label} para autorizar la conexión. Cuando termines, volvé a esta pestaña: la tienda aparece sola.`,
+      "info"
+    );
+    if (button) button.disabled = false;
   } catch (err) {
+    if (tab && !tab.closed) tab.close();
     if (err.isSessionExpired) return;
     showConnectResult(
       err.code ? err.message : "No pudimos comunicarnos con el servidor. Revisá tu conexión y probá de nuevo.",
@@ -194,6 +221,29 @@ async function connectStore(platform, { button, shop } = {}) {
       err.code || null
     );
     if (button) button.disabled = false;
+  }
+}
+
+// Vuelve a pedir los pedidos de los últimos días y a registrar los avisos
+// (POST stores/<id>/sync-orders/). Lo hace el worker en el próximo minuto.
+async function syncStoreOrders(store, button) {
+  const name = store.name || `la tienda ${store.external_store_id}`;
+  button.disabled = true;
+  try {
+    const response = await apiFetch(`${STORES_URL}${store.id}/sync-orders/`, { method: "POST" });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(getErrorMessage(data, "No se pudieron pedir los pedidos de la tienda."));
+    }
+    showMessage(
+      `Le pedimos a ${name} sus pedidos de los últimos 30 días. En un par de minutos los ves en Mis pedidos.`,
+      "success"
+    );
+  } catch (err) {
+    if (err.isSessionExpired) return;
+    showMessage(err.message || "No se pudieron pedir los pedidos de la tienda.");
+  } finally {
+    button.disabled = false;
   }
 }
 
@@ -271,6 +321,9 @@ function renderStoreCard(store) {
   if (store.platform === "woocommerce" && store.status === "active") {
     card.appendChild(renderPrintPlugin(store));
   }
+  if (store.platform === "tiendanube" && store.status === "active" && store.checkout_carrier) {
+    card.appendChild(renderCheckoutCarrier(store));
+  }
   if (store.platform === "magento" && store.status === "active") {
     card.appendChild(renderMagentoModule(store));
   }
@@ -295,6 +348,13 @@ function renderStoreCard(store) {
       else connectStore(store.platform, { button: reconnect, shop });
     });
     actions.appendChild(reconnect);
+  }
+  // Empretienda no tiene API: sus pedidos entran importando la planilla.
+  if (store.status === "active" && store.platform !== "empretienda") {
+    const sync = createElement("button", "btn btn-outline btn-small", "Traer pedidos ahora");
+    sync.type = "button";
+    sync.addEventListener("click", () => syncStoreOrders(store, sync));
+    actions.appendChild(sync);
   }
   if (store.status !== "revoked") {
     const disconnect = createElement("button", "btn btn-outline btn-small", "Desconectar");

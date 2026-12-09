@@ -16,8 +16,33 @@ from __future__ import annotations
 from .permissions_map import _role_has_permission, get_effective_role, user_has_permission
 
 
+# Qué hace cada función cuyo nombre no lo dice solo (2026-12-02, lista aprobada
+# por el usuario: "una breve descripción de qué hace cada función rara"). Por
+# URL: la barra lo muestra al pasar el mouse y la búsqueda (Ctrl+K) lo muestra
+# y busca en él. Una función nueva con nombre poco claro suma su línea acá.
+FUNCTION_HINTS = {
+    "documentos.html": "Los rótulos que ya generaste, para descargarlos de nuevo.",
+    "cola_impresion.html": "Lo que se está mandando a tus impresoras.",
+    "escanear.html": "Leé el código del rótulo para marcar el pedido como despachado.",
+    "estado_pedidos.html": "Pasá muchos pedidos juntos a despachado o cancelado.",
+    "rotulos_tienda.html": "Los rótulos que Tiendanube te pidió desde su panel.",
+    "tarifas_envio.html": "Tus precios de envío por código postal y peso.",
+    "checkout_transportistas.html": "Que tus compradores vean el precio del transportista al comprar.",
+    "importar_rotulo.html": "Copiá el diseño de un rótulo que ya tenés en papel.",
+    "equipo.html#miembros": "Quién trabaja en tu comercio y qué puede hacer cada persona.",
+}
+
+
 def _links(user, candidates):
-    return [{"label": label, "url": url} for label, url, permission in candidates if permission is None or user_has_permission(user, permission)]
+    links = []
+    for label, url, permission in candidates:
+        if permission is not None and not user_has_permission(user, permission):
+            continue
+        link = {"label": label, "url": url}
+        if url in FUNCTION_HINTS:
+            link["hint"] = FUNCTION_HINTS[url]
+        links.append(link)
+    return links
 
 
 def build_sections(user):
@@ -76,7 +101,7 @@ def build_sections(user):
     # cuenta (organizacion.html) queda solo para la persona, en el menú de su
     # foto. Cada herramienta aparece con su permiso; alcanza uno de ellos.
     business_links = [
-        ("Estadísticas", "equipo.html#estadisticas", ("stats.dispatch", "stats.carriers", "stats.buyers")),
+        ("Estadísticas", "estadisticas.html", ("stats.dispatch", "stats.carriers", "stats.buyers")),
         ("Miembros y perfiles", "equipo.html#miembros", ("team.manage",)),
         ("Actividad", "equipo.html#actividad", ("team.manage",)),
     ]
@@ -114,7 +139,7 @@ def build_sections(user):
 
 
 # Las secciones que son trabajo de un comercio: sin uno elegido van en gris.
-MERCHANT_SECTIONS = ("orders", "print", "design", "stores", "carriers")
+MERCHANT_SECTIONS = ("orders", "print", "design", "stats", "stores", "carriers")
 
 
 def build_sidebar(user):
@@ -194,6 +219,10 @@ def build_sidebar(user):
             ],
             match=("editor_rotulos.html", "versiones_plantilla.html"),
         )
+    # Estadísticas (2026-12-02, antes al pie del Inicio y en una pestaña de Mi
+    # comercio): una página propia, con su período.
+    if any(can(key) for key in ("stats.dispatch", "stats.carriers", "stats.buyers")):
+        add("stats", "Estadísticas", "chart-bar", "estadisticas.html", [])
     if show("stores.manage"):
         add(
             "stores", "Tiendas", "storefront", "tiendas.html",
@@ -214,13 +243,10 @@ def build_sidebar(user):
         )
     business = [
         ("Datos del comercio", "equipo.html#datos", None),
-        ("Estadísticas", "equipo.html#estadisticas", None),
         ("Miembros y perfiles", "equipo.html#miembros", None),
         ("Actividad", "equipo.html#actividad", None),
     ]
-    stats = any(can(key) for key in ("stats.dispatch", "stats.carriers", "stats.buyers"))
     business = [row for row in business if row[0] == "Datos del comercio"
-                or (row[0] == "Estadísticas" and stats)
                 or (row[0] in ("Miembros y perfiles", "Actividad") and can("team.manage"))]
     if not has_team:
         business = []

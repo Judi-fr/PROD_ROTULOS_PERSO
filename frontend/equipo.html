@@ -21,7 +21,6 @@
     <link rel="stylesheet" href="assets/css/app.css" />
     <link rel="stylesheet" href="assets/css/organizacion.css" />
     <link rel="stylesheet" href="assets/css/equipo.css" />
-    <link rel="stylesheet" href="assets/css/estadisticas_comercio.css" />
   </head>
   <body>
     <div class="layout">
@@ -42,15 +41,14 @@
              cada una con su JS. Datos del comercio: organizacion.js,
              baja_comercio.js y salir_comercio.js (antes en Mi cuenta);
              Miembros: equipo.js (que también maneja las pestañas); Perfiles:
-             perfiles_equipo.js; Actividad: actividad_equipo.js; Estadísticas:
-             estadisticas_comercio.js. data-perm dice quién ve cada pestaña
+             perfiles_equipo.js; Actividad: actividad_equipo.js (Estadísticas es su
+             propia página desde 2026-12-02). data-perm dice quién ve cada pestaña
              (equipo.js, showTeamTab); el backend igual rechaza lo que no toca. -->
         <nav class="app-tabs" role="tablist" aria-label="Mi comercio">
           <button type="button" class="app-tab" role="tab" data-tab="datos" aria-selected="false">Datos del comercio</button>
           <button type="button" class="app-tab" role="tab" data-tab="miembros" data-perm="team.manage" aria-selected="false">Miembros</button>
           <button type="button" class="app-tab" role="tab" data-tab="perfiles" data-perm="team.manage" aria-selected="false">Perfiles</button>
           <button type="button" class="app-tab" role="tab" data-tab="actividad" data-perm="team.manage" aria-selected="false">Actividad</button>
-          <button type="button" class="app-tab" role="tab" data-tab="estadisticas" data-perm="stats.dispatch stats.carriers stats.buyers" aria-selected="false">Estadísticas</button>
         </nav>
 
         <div class="app-tab-panel" data-panel="datos" hidden>
@@ -317,22 +315,6 @@
         </section>
         </div>
 
-        <!-- Estadísticas del comercio (estadisticas_comercio.js, GET
-             /orders/stats/): cada bloque aparece si la persona tiene su acceso. -->
-        <div class="app-tab-panel" data-panel="estadisticas" hidden>
-          <div class="stats-toolbar">
-            <p class="stats-intro">Cómo le va a tu comercio. Solo cuenta los pedidos de las tiendas que ves.</p>
-            <div class="stats-period" role="group" aria-label="Período">
-              <button type="button" class="stats-period-btn" data-days="7" aria-pressed="false">7 días</button>
-              <button type="button" class="stats-period-btn" data-days="30" aria-pressed="true">30 días</button>
-              <button type="button" class="stats-period-btn" data-days="90" aria-pressed="false">90 días</button>
-            </div>
-          </div>
-          <div id="statsContent">
-            <span class="app-skeleton" role="status" aria-label="Cargando…"><span></span><span></span><span></span></span>
-          </div>
-        </div>
-
         <!-- Editar a un miembro: accesos y tiendas. -->
         <dialog id="memberDialog" class="team-dialog">
           <form method="dialog" id="memberForm">
@@ -364,6 +346,5 @@
     <script src="assets/js/organizacion.js"></script>
     <script src="assets/js/baja_comercio.js"></script>
     <script src="assets/js/salir_comercio.js"></script>
-    <script src="assets/js/estadisticas_comercio.js"></script>
   </body>
 </html>

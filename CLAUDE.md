@@ -906,6 +906,15 @@ Actividad (`team.manage`; their scripts return early without it) and **Estadíst
   number/URL and the destination city/province — **never the recipient, address or contact**; bad token → 404.
   Public page `seguimiento.html` + `assets/js/seguimiento.js` (no `auth.js`, `noindex`, `no-referrer`). Listed in
   `privacidad.html`. Tests: `tests/test_public_tracking.py`.
+- **Order from a photo (2026-12-02)**: "Completar desde una foto" in the "Nuevo pedido" dialog of `pedidos.html`
+  (`fillOrderFromPhoto` in `pedidos.js`) → `POST /orders/from-photo/` (multipart `photo`, `orders.create`,
+  `photo_views.OrderFromPhotoView`, throttles `order_photo` 20/min + `order_photo_daily` 100/day). `photo_reading.py`
+  opens it with Pillow (not an image → 400, 10 MB / 40 MP caps), applies EXIF orientation, re-encodes to JPEG ≤ 2000 px
+  (no EXIF leaves) and asks Claude (same client/model/errors as `apps.processing.agent`, structured output `SCHEMA`) for
+  the DESTINATION only — never phone, email, DNI or prices. Answers `{found, fields, notes}`: `fields` uses the address
+  form's keys (piso/depto goes into `reference`) + `description`. **Creates nothing and stores no photo**: the dialog
+  fills "Dirección nueva" for the person to review and "Crear pedido" works as always. Listed in `privacidad.html`.
+  Tests (Claude mocked): `apps/orders/tests/test_order_from_photo.py`.
 - **Sample orders (2026-11-02)**: `Order.is_sample` (migration `orders/0006`). `GET/POST/DELETE /orders/sample/`
   (`sample_views.SampleOrdersView`; GET `orders.view`, writes `orders.create_manual`): POST creates 4 invented
   buyers' orders in the current business (idempotent: 200 if there are already), DELETE removes them and their
@@ -1696,6 +1705,22 @@ Empretienda (no API: its exported sales spreadsheet is imported).
   The uninstall event revokes the store. `internal/store_setup` registers the provider's
   `webhook_events` then, if `supports_order_import`, enqueues `internal/import_orders`, which pages
   through the store's recent orders.
+- **Cancelling here cancels in the store (2026-12-02, Tiendanube only)**: `StoreProvider.supports_cancel_push` +
+  `cancel_order(connection, order_id)`. `fulfillment.notify_store_shipping_change` enqueues `internal/push_cancel`
+  when a store order turns cancelled here (not when the cancel came FROM the store: `_skip_store_notification`), and
+  `handlers.push_cancel` calls it. Tiendanube: `POST orders/{id}/cancel {"reason": "other", "email": true,
+  "restock": true}` (buyer mailed, stock back; **the payment is not touched** — refunds stay in the store), skipped
+  if the store already has it cancelled; a rejection fails the event without marking the store in error. The order
+  serializer exposes `store_receives_cancel` and Mis pedidos' "Cancelar pedido" dialog says so. The other direction
+  (cancelled in the store → cancelled here) already came through `order/cancelled`. Other platforms don't push a
+  cancel yet (Shopify's `orderCancel` decides refunds). Tests: `tiendanube/tests/test_tiendanube_cancel.py`.
+- **Tiendanube is re-checked too (2026-12-02)**: before, its orders came only by webhook + the 30-day import at
+  connect, so a store whose webhooks pointed to an old domain (the Tailscale tunnel) or were dropped by Tiendanube
+  never got orders, with no way to recover them (QA: stores connected, "No hay pedidos de esta tienda"). Now
+  `supports_reconciliation` (`list_updated_orders_page`, `updated_at_min`, every `TIENDANUBE_RECONCILE_MINUTES` = 15),
+  which also re-registers the webhooks at today's URL. Plus "Traer pedidos ahora" on every active store with an API
+  in `tiendas.html` → `POST stores/<id>/sync-orders/` (`stores.manage`, 202): enqueues `internal/store_setup`
+  (webhooks + last 30 days), deduplicated while one is pending.
 - Status sync from the store is forward-only (see `_synced_status` above). Push-back:
   `Order.save()` → `fulfillment.notify_store_shipping_change` (only when the provider's
   `fulfillment_status_for` maps that status) → enqueues `internal/push_fulfillment` →
@@ -1757,6 +1782,12 @@ is why the view **never returns 5xx**: an unreadable cart or an unexpected excep
   **refuses if the store has no active rates** — a carrier with no table would offer a shipping method that
   never answers a price. It is manual because registering flips that store's checkout on: it is turned on
   client by client, never as a side effect of installing the app.
+  **Since 2026-12-02 the merchant does it from `tiendas.html`** (asked in QA): each active Tiendanube store card has
+  "Precio del envío en tu checkout" (`renderCheckoutCarrier`, `assets/js/tiendanube/tiendas_tiendanube.js`) →
+  `POST stores/<id>/shipping-carrier/` (`carriers.manage`, same `register_carrier`, asks to confirm the first time;
+  again = "Actualizar en Tiendanube", reuses the carrier). The store serializer exposes `checkout_carrier`
+  `{registered, has_prices, options}` (null on other platforms). Without prices the card links to the rates and the
+  carriers' checkout page instead of offering the button. Turning it off is still in Tiendanube's own panel.
 - **Carrier options (`providers/tiendanube/carrier_options.py`) — without them nothing shows.** Tiendanube
   docs: "post all your available rates, our API will filter by carrier options active" — a rate whose
   `code` has no ACTIVE option of our carrier (`/shipping_carriers/{id}/options`) is dropped silently. So
@@ -2080,6 +2111,19 @@ and the email moved under the name (no Email column; email order stays in "Orden
   `comercio_inicio.html`; `app_sidebar.js` (`buildDisabledItem`) draws them grey with a lock and, on click, asks
   "Para usar X primero necesitás un comercio" with "Crear o sumarme a un comercio" → `comercio_inicio.html`. Each admin page's heading is `.page-head`/`.page-head-actions` in
   `gestionuser.css` (it was `.topbar`, which clashed with the shared bar).
+- **What each odd function does (2026-12-02, list approved by the user)**: `dashboard_sections.FUNCTION_HINTS` (by
+  URL) adds `hint` to sidebar and section links; `app_sidebar.js` shows it as the link's tooltip and the Ctrl+K search
+  (`collectTools`, which now also indexes the sidebar) shows it and searches in it ("despachado" finds Escanear and
+  Cambiar estado). A new function whose name doesn't explain itself gets a line there.
+- **Inicio trimmed (2026-12-02, mockup approved by the user: "mucha información innecesaria")**. Inicio
+  (`dashboard.html`) keeps only the title, Primeros pasos, the four numbers (no hint line), "Qué hacer ahora" (delayed
+  orders, print/dispatch ONLY with their button — without it they repeated the numbers — shipment problems and
+  notices) and La semana; gone: the date, "Tu ingreso anterior" (it's in Seguridad), "Actualizado hace…" and the period
+  stats. **Estadísticas** is its own page, `estadisticas.html` (same `estadisticas_comercio.js` + css; the Mi comercio
+  tab was removed and `equipo.html#estadisticas` redirects there), sidebar item `stats` after Diseño de rótulos. A
+  "Configuración" item grouping Tiendas, Transportistas, Mi comercio and Impresoras was tried the same day and
+  **reverted at the user's request** (didn't like it): the sidebar keeps those sections as before. Tests:
+  `test_sidebar.py`.
 - **Platform summary, the admin's home (2026-11-19)**: `resumen_plataforma.html` + `assets/js/resumen_plataforma.js`, built
   with the merchant home's pieces (`dashboard.css`, `dashboard_week.js`). `GET /api/v1/admin/overview/`
   (`accounts/platform_overview_views.py`) answers `allowed` and only the blocks the caller may see, each with the

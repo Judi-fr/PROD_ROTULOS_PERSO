@@ -208,3 +208,47 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+
+/* Tiempo de despacho: el medidor de 24 h (el que estaba en el Inicio) al lado
+   de los demás números. */
+.stats-dispatch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 24px;
+}
+
+.stats-dispatch .stats-tiles {
+  flex: 1 1 320px;
+}
+
+.stats-gauge {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 0;
+  flex: none;
+}
+
+.stats-gauge-track {
+  stroke: var(--n-150);
+}
+
+.stats-gauge-value {
+  stroke: var(--accent-500);
+}
+
+.stats-gauge-number {
+  position: absolute;
+  top: 66px;
+  font-size: var(--text-2xl);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-gauge figcaption {
+  margin-top: 4px;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}

@@ -22,8 +22,11 @@ class SidebarTests(APITestCase):
     def test_owner_gets_every_section_in_order(self):
         items = sidebar(self.client, self.owner)
         self.assertEqual(
-            list(items), ["home", "orders", "print", "design", "stores", "carriers", "business", "help"]
+            list(items), ["home", "orders", "print", "design", "stats", "stores", "carriers", "business", "help"]
         )
+        # Estadísticas es su propia página desde 2026-12-02 (antes una pestaña de Mi comercio).
+        self.assertEqual(items["stats"]["url"], "estadisticas.html")
+        self.assertNotIn("equipo.html#estadisticas", [link["url"] for link in items["business"]["links"]])
         self.assertEqual(items["home"]["url"], "dashboard.html")
         self.assertEqual(items["orders"]["badge"], "orders")
         self.assertEqual(items["print"]["badge"], "print")
@@ -43,6 +46,7 @@ class SidebarTests(APITestCase):
         self.assertNotIn("stores", items)
         self.assertNotIn("carriers", items)
         self.assertNotIn("design", items)
+        self.assertNotIn("stats", items)
         self.assertIn("orders", items)
         business = [link["url"] for link in items["business"]["links"]]
         self.assertEqual(business, ["equipo.html#datos"])
@@ -116,3 +120,12 @@ class SidebarTests(APITestCase):
         items = sidebar(self.client, staff)
         self.assertEqual([link["url"] for link in items["admin"]["links"]], ["reportes.html"])
         self.assertEqual(items["admin"]["url"], "reportes.html")
+
+    def test_las_funciones_poco_claras_traen_que_hacen(self):
+        # 2026-12-02: una línea por función cuyo nombre no lo dice solo; la
+        # barra la muestra al pasar el mouse y la búsqueda busca en ella.
+        items = sidebar(self.client, self.owner)
+        links = {link["url"]: link for item in items.values() for link in item["links"]}
+        self.assertIn("despachado", links["escanear.html"]["hint"])
+        self.assertIn("descargarlos", links["documentos.html"]["hint"])
+        self.assertNotIn("hint", links["pedidos.html"])

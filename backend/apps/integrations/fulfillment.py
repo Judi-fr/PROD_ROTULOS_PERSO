@@ -1,4 +1,4 @@
-"""Aviso de despacho a la tienda de origen (fase 4).
+"""Aviso de despacho (y de cancelación) a la tienda de origen (fase 4).
 
 Cuando un pedido que vino de una tienda conectada pasa a un estado de envío
 que su plataforma sabe informar (``StoreProvider.fulfillment_status_for``)
@@ -8,6 +8,9 @@ que solo encola ``internal/push_fulfillment``. El worker
 (``handlers.push_fulfillment``) lee el pedido en ese momento y actualiza el
 fulfillment order en la tienda: estado + número de seguimiento, con aviso al
 comprador.
+
+Un pedido cancelado acá encola ``internal/push_cancel`` (``handlers.push_cancel``)
+en las plataformas con ``supports_cancel_push`` (2026-12-02: Tiendanube).
 """
 
 from __future__ import annotations
@@ -17,7 +20,7 @@ import logging
 from .events import enqueue_event
 from .models import StoreConnection
 from .providers import get_provider
-from .stores import PUSH_FULFILLMENT_EVENT
+from .stores import PUSH_CANCEL_EVENT, PUSH_FULFILLMENT_EVENT
 
 logger = logging.getLogger(__name__)
 
@@ -33,9 +36,23 @@ def notify_store_shipping_change(order, *, status_changed, tracking_changed):
         if not order.store_connection_id or not (status_changed or tracking_changed):
             return None
         connection = order.store_connection
-        if get_provider(connection.platform).fulfillment_status_for(order.status) is None:
-            return None
         if connection.owner_id is None or connection.status == StoreConnection.Status.REVOKED:
+            return None
+        provider = get_provider(connection.platform)
+        # Cancelado acá: se cancela también en la tienda, si la plataforma
+        # lo permite (``supports_cancel_push``).
+        if status_changed and order.status == "cancelled":
+            if not provider.supports_cancel_push or not order.external_id:
+                return None
+            event, _ = enqueue_event(
+                platform=connection.platform,
+                event_type=PUSH_CANCEL_EVENT,
+                connection=connection,
+                resource_id=order.external_id,
+                payload={"order_id": order.pk},
+            )
+            return event
+        if provider.fulfillment_status_for(order.status) is None:
             return None
         event, _ = enqueue_event(
             platform=connection.platform,

@@ -33,11 +33,26 @@
 
         <p id="pageMessage" class="page-message" role="status" aria-live="polite" style="display:none;"></p>
 
+        <!-- Lo que se elige acá vale para las dos formas de leer (cámara y pistola). -->
         <section class="profile-card">
+          <div class="profile-card-body">
+            <fieldset class="scan-mode">
+              <legend>Al leer un rótulo</legend>
+              <label><input type="radio" name="scanMode" value="dispatch" checked /> Marcar el pedido como despachado</label>
+              <label><input type="radio" name="scanMode" value="find" /> Solo mostrar el pedido</label>
+            </fieldset>
+          </div>
+        </section>
+
+        <section class="profile-card">
+          <div class="profile-card-title">
+            <span><i class="ph ph-camera" aria-hidden="true"></i> Con la cámara</span>
+          </div>
           <div class="profile-card-body scan-body">
             <div class="scan-camera" id="scanCamera">
               <video id="scanVideo" playsinline muted hidden></video>
               <div class="scan-frame" id="scanFrame" hidden aria-hidden="true"></div>
+              <p class="scan-live-hint" id="scanLiveHint" role="status" hidden></p>
               <div class="scan-camera-idle" id="scanIdle">
                 <i class="ph ph-barcode" aria-hidden="true"></i>
                 <button type="button" class="btn btn-primary" id="startCameraBtn">Usar la cámara</button>
@@ -45,20 +60,21 @@
               </div>
             </div>
             <button type="button" class="btn btn-outline btn-small" id="stopCameraBtn" hidden>Apagar la cámara</button>
+          </div>
+        </section>
 
+        <section class="profile-card">
+          <div class="profile-card-title">
+            <span><i class="ph ph-keyboard" aria-hidden="true"></i> Con una pistola lectora, o escribiendo el número</span>
+          </div>
+          <div class="profile-card-body">
             <form class="scan-manual" id="scanForm" autocomplete="off">
-              <label for="scanInput">Con una pistola lectora, o escribiendo el número</label>
               <div class="scan-manual-row">
-                <input type="text" id="scanInput" inputmode="text" placeholder="Número de seguimiento o de pedido" />
+                <input type="text" id="scanInput" inputmode="text" placeholder="Número de seguimiento o de pedido" aria-label="Número de seguimiento o de pedido" />
                 <button type="submit" class="btn btn-outline">Buscar</button>
               </div>
+              <p class="scan-hint-dark">Con la pistola no hace falta tocar nada: lee el código y busca sola.</p>
             </form>
-
-            <fieldset class="scan-mode">
-              <legend>Al leer un rótulo</legend>
-              <label><input type="radio" name="scanMode" value="dispatch" checked /> Marcar el pedido como despachado</label>
-              <label><input type="radio" name="scanMode" value="find" /> Solo mostrar el pedido</label>
-            </fieldset>
           </div>
         </section>
 

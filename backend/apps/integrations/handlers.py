@@ -52,6 +52,7 @@ from .providers import all_providers, get_provider
 from .providers.base import ProviderAuthError, ProviderError, ProviderNotFoundError, ProviderRejectedError
 from .stores import (
     IMPORT_ORDERS_EVENT,
+    PUSH_CANCEL_EVENT,
     PUSH_FULFILLMENT_EVENT,
     PUSH_SHIPPING_RATES_EVENT,
     RECONCILE_ORDERS_EVENT,
@@ -285,6 +286,20 @@ def push_fulfillment(event):
     )
 
 
+def push_cancel(event):
+    """Cancela en la tienda un pedido que se canceló acá. Lee el pedido en el
+    momento: si ya no está cancelado (nunca pasa, un cancelado no vuelve, pero
+    por las dudas) no se manda nada."""
+    connection = _connection_for(event, require_owner=True)
+    order = Order.objects.filter(pk=event.payload.get("order_id"), store_connection=connection).first()
+    if order is None or not order.external_id:
+        raise PermanentEventError("El pedido ya no existe o no pertenece a esta tienda.")
+    if order.status != Order.Status.CANCELLED:
+        return
+    provider = get_provider(connection.platform)
+    _call_api(connection, lambda: provider.cancel_order(connection, order.external_id))
+
+
 def push_shipping_rates(event):
     """Publica la tabla de tarifas en una plataforma que cotiza con una tabla
     propia (VTEX). Lee la tabla en el momento: varios cambios seguidos se
@@ -396,6 +411,8 @@ for _provider in all_providers():
     register_handler(_provider.platform, STORE_SETUP_EVENT)(setup_store)
     register_handler(_provider.platform, IMPORT_ORDERS_EVENT)(import_orders_page)
     register_handler(_provider.platform, PUSH_FULFILLMENT_EVENT)(push_fulfillment)
+    if _provider.supports_cancel_push:
+        register_handler(_provider.platform, PUSH_CANCEL_EVENT)(push_cancel)
     if _provider.supports_reconciliation:
         register_handler(_provider.platform, RECONCILE_ORDERS_EVENT)(reconcile_orders)
     if _provider.supports_rates_push:

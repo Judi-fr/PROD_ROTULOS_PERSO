@@ -69,6 +69,7 @@ from .stores import (
     claim_store,
     connect_store,
     disconnect_store,
+    enqueue_store_setup,
     make_claim_token,
     make_oauth_state,
     make_share_token,
@@ -470,7 +471,7 @@ class StoreConnectionViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, v
     def get_permissions(self):
         if self.action in ("list", "retrieve"):
             permission = STORE_READ_PERMISSION
-        elif self.action == "publish_rates":
+        elif self.action in ("publish_rates", "shipping_carrier"):
             permission = RATES_PERMISSION
         else:
             permission = STORE_CONNECT_PERMISSION
@@ -625,6 +626,78 @@ class StoreConnectionViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, v
                 changes={"tarifas_publicadas": {"from": previous, "to": enabled}},
             )
         return Response(self.get_serializer(connection).data)
+
+    @action(detail=True, methods=["post"], url_path="shipping-carrier")
+    def shipping_carrier(self, request, pk=None):
+        """POST /api/v1/integrations/stores/<id>/shipping-carrier/
+
+        Tiendanube: da de alta la app como medio de envío de la tienda, con el
+        callback de cotización y el de rótulos (``labels.register_carrier``,
+        lo mismo que el comando ``register_store_carrier``). Desde ahí el
+        checkout de esa tienda nos pide el precio del envío: lo decide el
+        comerciante. Volver a llamarlo actualiza el que ya está (URLs y
+        opciones), no crea otro. Exige tarifas o un transportista que cotice."""
+        from .providers.tiendanube import labels as store_labels
+
+        connection = self.get_object()
+        if connection.platform != StoreConnection.Platform.TIENDANUBE:
+            return Response(
+                {"detail": "Solo las tiendas Tiendanube nos piden el precio del envío en su checkout."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if connection.status != StoreConnection.Status.ACTIVE:
+            return Response({"detail": "La tienda no está conectada."}, status=status.HTTP_400_BAD_REQUEST)
+        was_registered = bool((connection.preferences or {}).get(store_labels.CARRIER_ID_PREFERENCE))
+        try:
+            store_labels.register_carrier(connection)
+        except store_labels.LabelGenerationError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        except ProviderError as exc:
+            logger.warning("No se pudo registrar el medio de envío en la tienda %s: %s", connection.pk, exc)
+            return Response(
+                {"detail": f"Tiendanube no aceptó el medio de envío: {exc}"},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+        record(
+            request,
+            category="integrations",
+            action="store.update",
+            target=connection,
+            target_type="storeconnection",
+            target_repr=str(connection),
+            changes={"checkout_carrier": {"from": was_registered, "to": True}},
+        )
+        connection.refresh_from_db()
+        return Response(self.get_serializer(connection).data)
+
+    @action(detail=True, methods=["post"], url_path="sync-orders")
+    def sync_orders(self, request, pk=None):
+        """POST /api/v1/integrations/stores/<id>/sync-orders/
+
+        "Traer pedidos ahora": vuelve a registrar los webhooks con la URL de
+        hoy y vuelve a importar los pedidos de los últimos
+        ``INTEGRATIONS_INITIAL_IMPORT_DAYS`` días (lo mismo que al conectar,
+        ``internal/store_setup``). Los ya importados se actualizan, no se
+        duplican. Lo hace el worker; dos clics seguidos encolan uno solo."""
+        connection = self.get_object()
+        if connection.status != StoreConnection.Status.ACTIVE:
+            return Response({"detail": "La tienda no está conectada."}, status=status.HTTP_400_BAD_REQUEST)
+        if not get_provider(connection.platform).supports_order_import:
+            return Response(
+                {"detail": "Los pedidos de esta tienda se cargan importando su planilla."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        enqueue_store_setup(connection)
+        record(
+            request,
+            category="integrations",
+            action="store.update",
+            target=connection,
+            target_type="storeconnection",
+            target_repr=str(connection),
+            changes={"sync_orders": {"from": None, "to": True}},
+        )
+        return Response(self.get_serializer(connection).data, status=status.HTTP_202_ACCEPTED)
 
     @action(detail=True, methods=["post"])
     def disconnect(self, request, pk=None):

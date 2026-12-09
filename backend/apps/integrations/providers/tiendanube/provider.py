@@ -27,6 +27,7 @@ from ..base import (
     NormalizedLabelRequest,
     NormalizedOrder,
     OAuthResult,
+    OrdersPage,
     ProviderAuthError,
     ProviderError,
     ProviderNotFoundError,
@@ -148,9 +149,52 @@ def _shipping_option(value):
     return _text(value)
 
 
+# Lo que Tiendanube pone en la dirección de envío de un pedido de retiro
+# (``shipping_pickup_type: pickup``) en vez de dejarla vacía.
+_NOT_INFORMED = "no informado"
+
+_BILLING_KEYS = {
+    "name": "billing_name",
+    "address": "billing_address",
+    "number": "billing_number",
+    "floor": "billing_floor",
+    "locality": "billing_locality",
+    "city": "billing_city",
+    "province": "billing_province",
+    "zipcode": "billing_zipcode",
+    "country": "billing_country",
+    "phone": "billing_phone",
+}
+
+
+def _usable_street(value):
+    text = _text(value)
+    return bool(text) and text.casefold() != _NOT_INFORMED
+
+
+def _delivery_address(raw):
+    """Dirección para el rótulo: la de envío; sin calle (retiro en el local,
+    producto digital o pedido cargado sin envío), la de facturación, que
+    Tiendanube manda plana en la raíz del pedido (``billing_address``...).
+    Igual que WooCommerce y Shopify: un rótulo sin dirección no sirve."""
+    shipping = raw.get("shipping_address") or {}
+    if not isinstance(shipping, dict):
+        shipping = {}
+    if _usable_street(shipping.get("address")) or not _usable_street(raw.get("billing_address")):
+        return shipping
+    return {key: raw.get(billing_key) for key, billing_key in _BILLING_KEYS.items()}
+
+
 class TiendanubeProvider(StoreProvider):
     platform = "tiendanube"
     quotes_at_checkout = True  # carrier: rates.py
+    # Además de los webhooks, el worker repasa cada tanto los pedidos
+    # modificados y vuelve a registrar los webhooks con la URL de hoy.
+    supports_reconciliation = True
+    # Cancelar un pedido acá lo cancela en Tiendanube (2026-12-02, pedido del
+    # usuario: "si cancelo un pedido desde la aplicación que le llegue a la
+    # tienda"). Lo de la tienda hacia acá ya entraba por order/cancelled.
+    supports_cancel_push = True
     order_sync_events = ORDER_SYNC_EVENTS
     uninstall_events = ("app/uninstalled",)
     extra_webhook_events = (LABEL_STATUS_EVENT,)
@@ -163,6 +207,10 @@ class TiendanubeProvider(StoreProvider):
     @property
     def orders_page_size(self):
         return getattr(settings, "TIENDANUBE_ORDERS_PAGE_SIZE", 200)
+
+    @property
+    def reconcile_minutes(self):
+        return getattr(settings, "TIENDANUBE_RECONCILE_MINUTES", 15)
 
     def fulfillment_status_for(self, order_status):
         return FULFILLMENT_STATUS_BY_ORDER_STATUS.get(order_status)
@@ -207,7 +255,7 @@ class TiendanubeProvider(StoreProvider):
         if not isinstance(raw, dict) or raw.get("id") in (None, ""):
             raise ValueError("El pedido de Tiendanube no trae 'id'.")
 
-        shipping = raw.get("shipping_address") or {}
+        shipping = _delivery_address(raw)
         customer = raw.get("customer") or {}
 
         items = []
@@ -389,6 +437,18 @@ class TiendanubeProvider(StoreProvider):
         params = {"page": page, "per_page": per_page}
         if created_at_min:
             params["created_at_min"] = created_at_min
+        return self._orders_list(connection, params)
+
+    def list_updated_orders_page(self, connection, *, updated_after, cursor="", per_page=200):
+        """Repaso: pedidos modificados desde ``updated_after``. Los webhooks
+        solos no alcanzan: si quedaron apuntando a un dominio viejo o
+        Tiendanube los dio de baja, sin esto los pedidos no entraban nunca."""
+        page = max(int(cursor or 1), 1)
+        params = {"page": page, "per_page": per_page, "updated_at_min": updated_after}
+        orders = self._orders_list(connection, params)
+        return OrdersPage(orders=orders, next_cursor=str(page + 1) if len(orders) >= per_page else "")
+
+    def _orders_list(self, connection, params):
         try:
             data = self.api_request(connection, "GET", "orders", params=params)
         except ProviderNotFoundError:
@@ -398,6 +458,22 @@ class TiendanubeProvider(StoreProvider):
         if not isinstance(data, list):
             raise ProviderError("Tiendanube devolvió la lista de pedidos con un formato inesperado.")
         return data
+
+    def cancel_order(self, connection, order_id):
+        """``POST /orders/{id}/cancel``. Con los valores por defecto de
+        Tiendanube: le avisa al comprador por mail y repone el stock. No toca
+        el pago (Tiendanube no reintegra al cancelar). Si la tienda ya lo tenía
+        cancelado (lo canceló el comprador, o volvió de un aviso), no se manda
+        nada."""
+        current = self.get_order(connection, order_id)
+        if _text(current.get("status")).lower() == "cancelled":
+            return current
+        return self.api_request(
+            connection,
+            "POST",
+            f"orders/{order_id}/cancel",
+            json={"reason": "other", "email": True, "restock": True},
+        )
 
     def push_fulfillment(
         self, connection, order_id, *, status, tracking_code="", tracking_url="", carrier="", notify_customer=True

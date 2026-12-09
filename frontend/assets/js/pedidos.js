@@ -258,7 +258,10 @@ function orderItem(order) {
     more.push(`<button type="button" class="order-more-item" data-copy-tracking="${escapeHtml(order.public_tracking_url)}"><i class="ph ph-link" aria-hidden="true"></i>Copiar link de seguimiento</button>`);
   }
   if (order.is_cancellable) {
-    more.push(`<button type="button" class="btn-danger-text order-cancel" data-cancel-order="${escapeHtml(order.id)}">Cancelar pedido</button>`);
+    // Un pedido de Tiendanube se cancela también allá (store_receives_cancel):
+    // el diálogo lo avisa con el nombre de la tienda.
+    const cancelStore = order.store_receives_cancel ? ` data-cancel-store="${escapeHtml(order.store_name || "tu tienda")}"` : "";
+    more.push(`<button type="button" class="btn-danger-text order-cancel" data-cancel-order="${escapeHtml(order.id)}"${cancelStore}>Cancelar pedido</button>`);
   }
   const actions = more.length
     ? [`<details class="order-more"><summary title="Más acciones" aria-label="Más acciones"><i class="ph ph-dots-three" aria-hidden="true"></i></summary><div class="order-more-menu">${more.join("")}</div></details>`]
@@ -491,8 +494,12 @@ async function createOrder() {
   }
 }
 
-async function cancelOrder(id) {
-  const confirmed = await appConfirm("¿Cancelar este pedido?");
+async function cancelOrder(id, storeName = "") {
+  const confirmed = await appConfirm(
+    storeName
+      ? `¿Cancelar este pedido?\n\nTambién se cancela en ${storeName}: el comprador recibe un mail y el stock vuelve a la tienda. El cobro no se toca: si hay que devolver el dinero, hacelo desde tu tienda.`
+      : "¿Cancelar este pedido?"
+  );
   if (!confirmed) return;
 
   try {
@@ -502,7 +509,7 @@ async function cancelOrder(id) {
       throw new Error(getErrorMessage(data, "No se pudo cancelar el pedido."));
     }
     await loadOrders();
-    showMessage("Pedido cancelado.", "success");
+    showMessage(storeName ? `Pedido cancelado. Le avisamos a ${storeName}.` : "Pedido cancelado.", "success");
   } catch (err) {
     if (err.isSessionExpired) return;
     showMessage(err.message || "No se pudo cancelar el pedido.");
@@ -526,7 +533,7 @@ async function copyTrackingLink(url) {
 document.addEventListener("click", (e) => {
   const cancelBtn = e.target.closest("[data-cancel-order]");
   if (cancelBtn) {
-    cancelOrder(cancelBtn.dataset.cancelOrder);
+    cancelOrder(cancelBtn.dataset.cancelOrder, cancelBtn.dataset.cancelStore || "");
   }
   const copyBtn = e.target.closest("[data-copy-tracking]");
   if (copyBtn) copyTrackingLink(copyBtn.dataset.copyTracking);
@@ -548,6 +555,62 @@ async function openNewOrder() {
   if (addresses.length) document.getElementById("orderAddressSelect")?.focus();
   else document.getElementById("newAddrRecipient")?.focus();
 }
+
+// "Completar desde una foto": Claude lee la dirección de una foto o captura
+// (POST /orders/from-photo/) y la deja en "Dirección nueva" para revisarla.
+// No crea nada: el pedido se crea con "Crear pedido", como siempre.
+async function fillOrderFromPhoto(file) {
+  const button = document.getElementById("orderPhotoBtn");
+  const originalText = button.textContent;
+  button.disabled = true;
+  button.textContent = "Leyendo la foto…";
+  const msg = document.getElementById("orderFormMsg");
+  if (msg) msg.style.display = "none";
+  try {
+    const body = new FormData();
+    body.append("photo", file);
+    const response = await apiFetch(`${ORDERS_URL}from-photo/`, { method: "POST", body });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(getErrorMessage(data, "No pudimos leer la foto."));
+    if (!data.found) {
+      showFieldMessage(
+        "orderFormMsg",
+        data.notes || "No encontramos una dirección de envío en esa imagen. Probá con otra o cargala a mano.",
+        false
+      );
+      return;
+    }
+    const select = document.getElementById("orderAddressSelect");
+    select.value = NEW_ADDRESS;
+    syncNewAddressBox();
+    fillAddressFields("newAddr", data.fields);
+    const description = document.getElementById("orderDescription");
+    if (!description.value.trim() && data.fields.description) description.value = data.fields.description;
+    const missing = missingAddressFields(readAddressFields("newAddr"));
+    const note = [data.notes, missing].filter(Boolean).join(" ");
+    showFieldMessage(
+      "orderFormMsg",
+      `Listo: completamos los datos de la foto. Revisalos antes de crear el pedido.${note ? ` ${note}` : ""}`,
+      !missing
+    );
+    document.getElementById("newAddrRecipient")?.focus();
+  } catch (err) {
+    if (err.isSessionExpired) return;
+    showFieldMessage("orderFormMsg", err.message || "No pudimos leer la foto.", false);
+  } finally {
+    button.disabled = false;
+    button.textContent = originalText;
+  }
+}
+
+document.getElementById("orderPhotoBtn")?.addEventListener("click", () => {
+  document.getElementById("orderPhotoInput")?.click();
+});
+document.getElementById("orderPhotoInput")?.addEventListener("change", (event) => {
+  const file = event.target.files && event.target.files[0];
+  event.target.value = "";
+  if (file) fillOrderFromPhoto(file);
+});
 
 document.getElementById("openNewOrderBtn")?.addEventListener("click", openNewOrder);
 document.getElementById("closeNewOrderBtn")?.addEventListener("click", () => document.getElementById("newOrderDialog")?.close());

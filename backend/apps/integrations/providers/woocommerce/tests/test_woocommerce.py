@@ -509,7 +509,7 @@ class ReconciliationTests(WooTestMixin, TestCase):
         self.assertEqual(enqueue_due_reconciliations(now + timedelta(minutes=31)), 1)
 
     def test_tiendas_de_otras_plataformas_o_sin_duenio_no_se_repasan(self):
-        StoreConnection.objects.create(platform="tiendanube", external_store_id="1", access_token="t", owner=new_business(make_user("tn@example.com")))
+        StoreConnection.objects.create(platform="shopify", external_store_id="x.myshopify.com", access_token="t", owner=new_business(make_user("sh@example.com")))
         self._connection(external_store_id="otra.com", owner=None)
         self.assertEqual(enqueue_due_reconciliations(), 1)
 

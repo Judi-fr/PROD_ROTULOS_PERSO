@@ -67,6 +67,18 @@
     return box;
   }
 
+  // Medio círculo con el % (0-100). Solo números: va como innerHTML.
+  function gauge(percent) {
+    const pct = Math.max(0, Math.min(100, Math.round(Number(percent) || 0)));
+    const arc = Math.PI * 80;
+    const box = el("figure", "stats-gauge");
+    box.innerHTML = `<svg width="200" height="112" viewBox="0 0 200 112" role="img" aria-label="${pct} % de los pedidos despachados en menos de 24 horas">
+        <path class="stats-gauge-track" d="M20 100 A80 80 0 0 1 180 100" fill="none" stroke-width="16" stroke-linecap="round"></path>
+        ${pct > 0 ? `<path class="stats-gauge-value" d="M20 100 A80 80 0 0 1 180 100" fill="none" stroke-width="16" stroke-linecap="round" stroke-dasharray="${((arc * pct) / 100).toFixed(1)} ${arc.toFixed(1)}"></path>` : ""}
+      </svg><span class="stats-gauge-number">${pct}%</span><figcaption>Despachados en 24 h</figcaption>`;
+    return box;
+  }
+
   function empty(body, text) {
     body.appendChild(el("p", "stats-empty", text));
   }
@@ -80,14 +92,19 @@
       empty(body, data.waiting ? `Todavía no salió ninguno; ${data.waiting} esperan.` : "No entraron pedidos en este período.");
       return section;
     }
+    // El medidor de "despachados en 24 h" que estaba en el Inicio (2026-12-02,
+    // pedido del usuario): lo que más se mira, de un vistazo, al lado de los
+    // demás números.
+    const row = el("div", "stats-dispatch");
+    row.appendChild(gauge(data.within_24h));
     const grid = el("div", "stats-tiles");
     grid.append(
       tile("Promedio", duration(data.avg_hours)),
       tile("La mitad sale en menos de", duration(data.median_hours)),
-      tile("Despachados en 24 h", `${data.within_24h}%`),
       tile("Despachados en 48 h", `${data.within_48h}%`)
     );
-    body.appendChild(grid);
+    row.appendChild(grid);
+    body.appendChild(row);
     body.appendChild(
       el(
         "p",

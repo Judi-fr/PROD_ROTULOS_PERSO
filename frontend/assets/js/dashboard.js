@@ -73,12 +73,11 @@ function renderTodayStats(summary, noticeCount) {
   const week = Array.isArray(summary.week) ? summary.week : [];
   const entered = week.map((day) => Number(day.entered) || 0);
   const dispatched = week.map((day) => Number(day.dispatched) || 0);
-  const sum = (values) => values.reduce((a, b) => a + b, 0);
   const stats = [
-    { key: "to_print", label: "Para imprimir", hint: week.length ? `Entraron ${sum(entered)} en la semana` : "Sin rótulo todavía", icon: "printer", value: summary.to_print, href: TO_PRINT_URL, line: entered, lineLabel: "Pedidos que entraron por día" },
-    { key: "to_dispatch", label: "Para despachar", hint: "Con el rótulo impreso", icon: "package", value: summary.to_dispatch, href: TO_DISPATCH_URL },
-    { key: "on_the_way", label: "En camino", hint: week.length ? `Despachaste ${sum(dispatched)} en la semana` : "Despachados, sin entregar", icon: "truck", value: summary.on_the_way, href: ON_THE_WAY_URL, line: dispatched, lineLabel: "Pedidos despachados por día", tone: "info" },
-    { key: "problems", label: "Con problemas", hint: "Envíos con novedad y avisos", icon: "warning-circle", value: problems, href: noticeCount ? "notificaciones.html" : "pedidos.html", alert: problems > 0 },
+    { key: "to_print", label: "Para imprimir", icon: "printer", value: summary.to_print, href: TO_PRINT_URL, line: entered, lineLabel: "Pedidos que entraron por día" },
+    { key: "to_dispatch", label: "Para despachar", icon: "package", value: summary.to_dispatch, href: TO_DISPATCH_URL },
+    { key: "on_the_way", label: "En camino", icon: "truck", value: summary.on_the_way, href: ON_THE_WAY_URL, line: dispatched, lineLabel: "Pedidos despachados por día", tone: "info" },
+    { key: "problems", label: "Con problemas", icon: "warning-circle", value: problems, href: noticeCount ? "notificaciones.html" : "pedidos.html", alert: problems > 0 },
   ];
   const previous = lastStats;
   lastStats = Object.fromEntries(stats.map((stat) => [stat.key, Number(stat.value) || 0]));
@@ -97,8 +96,7 @@ function renderTodayStats(summary, noticeCount) {
         <span class="today-stat-main">
           <span class="today-stat-value">${value}</span>
           ${sparkline(stat.line, stat.lineLabel, stat.tone)}
-        </span>
-        <span class="today-stat-hint">${escapeHtml(stat.hint)}</span>`;
+        </span>`;
       return link;
     })
   );
@@ -193,20 +191,22 @@ async function loadToday() {
       href: DELAYED_URL,
     });
   }
-  if (summary && summary.to_print) {
+  // Imprimir y despachar, solo para quien puede hacerlo: sin el botón eran el
+  // mismo número que ya muestran las tarjetas de arriba (2026-12-02).
+  if (summary && summary.to_print && hasPermission("labels.batch")) {
     items.push({
       icon: "printer",
-      text: `${plural(summary.to_print, "pedido sin rótulo", "pedidos sin rótulo")}`,
-      action: hasPermission("labels.batch") ? "Imprimir" : "",
+      text: `${plural(summary.to_print, "pedido para imprimir", "pedidos para imprimir")}`,
+      action: "Imprimir",
       href: TO_PRINT_URL,
       stores: storeBreakdown(summary, "to_print", TO_PRINT_URL),
     });
   }
-  if (summary && summary.to_dispatch) {
+  if (summary && summary.to_dispatch && hasPermission("orders.dispatch")) {
     items.push({
       icon: "truck",
-      text: `${plural(summary.to_dispatch, "pedido con rótulo, listo", "pedidos con rótulo, listos")} para despachar`,
-      action: hasPermission("orders.dispatch") ? "Despachar" : "",
+      text: `${plural(summary.to_dispatch, "pedido listo", "pedidos listos")} para despachar`,
+      action: "Despachar",
       href: TO_DISPATCH_URL,
       stores: storeBreakdown(summary, "to_dispatch", TO_DISPATCH_URL),
     });
@@ -241,7 +241,6 @@ async function loadToday() {
   }
   document.getElementById("todoBox").hidden = false;
   todayLoadedAt = Date.now();
-  renderTodayUpdated();
 }
 
 // Desglose por tienda de un número del día (summary.by_store): solo cuando
@@ -256,13 +255,6 @@ function storeBreakdown(summary, key, url) {
   }));
 }
 
-function renderTodayUpdated() {
-  const label = document.getElementById("todayUpdated");
-  if (!label || !todayLoadedAt) return;
-  const minutes = Math.floor((Date.now() - todayLoadedAt) / 60000);
-  label.textContent = minutes < 1 ? "Actualizado recién" : `Actualizado hace ${minutes} min`;
-}
-
 async function refreshToday() {
   if (document.visibilityState !== "visible" || !todayLoadedAt) return;
   if (Date.now() - todayLoadedAt < TODAY_REFRESH_MS - 1000) return;
@@ -274,131 +266,7 @@ async function refreshToday() {
 }
 
 setInterval(refreshToday, TODAY_REFRESH_MS);
-setInterval(renderTodayUpdated, 15 * 1000);
 document.addEventListener("visibilitychange", refreshToday);
-
-// ---------------------------------------------------------------------------
-// ESTADÍSTICAS DEL PERÍODO (GET /orders/stats/?days=7|30|90): despacho en
-// 24 h, transportistas y destinos. El backend manda solo los bloques que el
-// miembro puede ver (allowed); sin ninguno responde 403 y la fila no aparece.
-// El período elegido queda en este navegador (el mismo que Estadísticas).
-// ---------------------------------------------------------------------------
-const STATS_URL = `${window.APP_CONFIG.API_BASE}/orders/stats/`;
-const STATS_DAYS_KEY = "statsDays";
-const formatNumber = (value) => (value === null || value === undefined ? "—" : Number(value).toLocaleString("es-AR"));
-
-function savedDays() {
-  try {
-    const days = Number(localStorage.getItem(STATS_DAYS_KEY));
-    return [7, 30, 90].includes(days) ? days : 30;
-  } catch (err) {
-    return 30;
-  }
-}
-
-function setupPeriodSwitch() {
-  const box = document.getElementById("periodSwitch");
-  if (!box || box.dataset.ready) return;
-  box.dataset.ready = "1";
-  box.addEventListener("click", (event) => {
-    const button = event.target.closest("button[data-days]");
-    if (!button) return;
-    const days = Number(button.dataset.days);
-    try {
-      localStorage.setItem(STATS_DAYS_KEY, String(days));
-    } catch (err) {
-      /* sin almacenamiento: vale para esta visita */
-    }
-    loadStats(days);
-  });
-  loadStats(savedDays());
-}
-
-async function loadStats(days) {
-  document.querySelectorAll("#periodSwitch button").forEach((button) => {
-    button.setAttribute("aria-pressed", String(Number(button.dataset.days) === days));
-  });
-  const data = await fetchJson(`${STATS_URL}?days=${days}`);
-  const allowed = (data && data.allowed) || [];
-  document.getElementById("statsRow").hidden = !allowed.length;
-  document.getElementById("periodSwitch").hidden = !allowed.length;
-  if (!allowed.length) return;
-  const period = `Pedidos de los últimos ${days} días`;
-  renderDispatch(allowed.includes("dispatch") ? data.dispatch : null, period);
-  renderCarriers(allowed.includes("carriers") ? data.carriers : null, days);
-  renderBuyers(allowed.includes("buyers") ? data.buyers : null, days);
-}
-
-function renderDispatch(stats, period) {
-  const card = document.getElementById("dispatchCard");
-  card.hidden = !stats;
-  if (!stats) return;
-  document.getElementById("dispatchSub").textContent = period;
-  const gauge = document.getElementById("dispatchGauge");
-  const foot = document.getElementById("dispatchFoot");
-  if (!stats.shipped) {
-    gauge.innerHTML = '<p class="stat-empty">Todavía no despachaste pedidos de este período.</p>';
-    foot.replaceChildren();
-    return;
-  }
-  const pct = Math.max(0, Math.min(100, Number(stats.within_24h) || 0));
-  const arc = Math.PI * 80;
-  gauge.innerHTML = `<svg width="200" height="112" viewBox="0 0 200 112" role="img" aria-label="${pct} % de los pedidos despachados en menos de 24 horas">
-      <path class="gauge-track" d="M20 100 A80 80 0 0 1 180 100" fill="none" stroke-width="16" stroke-linecap="round"></path>
-      ${pct > 0 ? `<path class="gauge-value" d="M20 100 A80 80 0 0 1 180 100" fill="none" stroke-width="16" stroke-linecap="round" stroke-dasharray="${((arc * pct) / 100).toFixed(1)} ${arc.toFixed(1)}"></path>` : ""}
-    </svg><span class="gauge-number">${pct} %</span>`;
-  foot.innerHTML = `<div><dt>Mediana</dt><dd>${formatNumber(stats.median_hours)} h</dd></div>
-    <div><dt>En 48 h</dt><dd>${formatNumber(stats.within_48h)} %</dd></div>
-    <div><dt>Esperando</dt><dd>${formatNumber(stats.waiting)}</dd></div>`;
-}
-
-function renderCarriers(rows, days) {
-  const card = document.getElementById("carriersCard");
-  card.hidden = !rows;
-  if (!rows) return;
-  document.getElementById("carriersSub").textContent = `Envíos de los últimos ${days} días`;
-  const box = document.getElementById("carriersTable");
-  if (!rows.length) {
-    box.innerHTML = '<p class="stat-empty">Sin envíos en este período.</p>';
-    return;
-  }
-  box.innerHTML = `<table class="carrier-table">
-      <thead><tr><th scope="col">Transportista</th><th scope="col">Envíos</th><th scope="col">Entregados</th><th scope="col">Días a entregar</th><th scope="col">Con problemas</th></tr></thead>
-      <tbody>${rows
-        .map(
-          (row) => `<tr>
-          <th scope="row">${escapeHtml(row.carrier)}</th>
-          <td>${formatNumber(row.shipped)}</td>
-          <td>${formatNumber(row.delivered)}</td>
-          <td>${row.avg_delivery_days === null ? "—" : formatNumber(row.avg_delivery_days)}</td>
-          <td class="${row.problems ? "is-problem" : ""}">${formatNumber(row.problems)}</td>
-        </tr>`
-        )
-        .join("")}</tbody></table>`;
-}
-
-function renderBuyers(buyers, days) {
-  const card = document.getElementById("buyersCard");
-  card.hidden = !buyers;
-  if (!buyers) return;
-  document.getElementById("buyersSub").textContent = `Pedidos por provincia, últimos ${days} días`;
-  const list = document.getElementById("buyersBars");
-  const states = (buyers.states || []).slice(0, 5);
-  if (!states.length) {
-    list.innerHTML = '<li class="stat-empty">Sin pedidos en este período.</li>';
-    return;
-  }
-  const max = Math.max(...states.map((row) => row.count)) || 1;
-  list.replaceChildren(
-    ...states.map((row) => {
-      const item = document.createElement("li");
-      item.innerHTML = `<span class="state-name"></span><span class="state-count">${formatNumber(row.count)}</span>
-        <span class="state-track" aria-hidden="true"><span style="width:${Math.round((row.count / max) * 100)}%"></span></span>`;
-      item.querySelector(".state-name").textContent = row.name;
-      return item;
-    })
-  );
-}
 
 // ---------------------------------------------------------------------------
 // PRIMEROS PASOS: solo para el dueño de un comercio que no terminó de
@@ -412,31 +280,41 @@ function onboardingHidden() {
   }
 }
 
-function renderOnboarding(onboarding) {
+function renderOnboarding(onboarding, collapsed = onboardingHidden()) {
   const box = document.getElementById("onboardingBox");
   if (!box) return;
-  if (!onboarding || onboarding.done >= onboarding.total || onboardingHidden()) {
+  if (!onboarding || onboarding.done >= onboarding.total) {
     box.hidden = true;
     return;
   }
   box.innerHTML = "";
+  box.classList.toggle("is-collapsed", collapsed);
   const head = document.createElement("div");
   head.className = "onboarding-head";
   const title = document.createElement("h2");
   title.textContent = `Primeros pasos · ${onboarding.done} de ${onboarding.total}`;
-  const hide = document.createElement("button");
-  hide.type = "button";
-  hide.className = "onboarding-hide";
-  hide.textContent = "Ocultar";
-  hide.addEventListener("click", () => {
+  // Oculto queda una sola línea con "Mostrar", para poder volver a verlo.
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.className = "onboarding-hide";
+  toggle.setAttribute("aria-expanded", collapsed ? "false" : "true");
+  toggle.innerHTML = collapsed
+    ? '<i class="ph ph-caret-down" aria-hidden="true"></i> Mostrar'
+    : '<i class="ph ph-caret-up" aria-hidden="true"></i> Ocultar';
+  toggle.addEventListener("click", () => {
     try {
-      localStorage.setItem(ONBOARDING_HIDDEN_KEY, "1");
+      if (collapsed) localStorage.removeItem(ONBOARDING_HIDDEN_KEY);
+      else localStorage.setItem(ONBOARDING_HIDDEN_KEY, "1");
     } catch (err) {
-      /* sin almacenamiento: solo se oculta por ahora */
+      /* sin almacenamiento: solo cambia por ahora */
     }
-    box.hidden = true;
+    renderOnboarding(onboarding, !collapsed);
+    box.querySelector(".onboarding-hide")?.focus();
   });
-  head.append(title, hide);
+  head.append(title, toggle);
+  box.appendChild(head);
+  box.hidden = false;
+  if (collapsed) return;
 
   const progress = document.createElement("div");
   progress.className = "onboarding-progress";
@@ -469,7 +347,7 @@ function renderOnboarding(onboarding) {
     }
     list.appendChild(item);
   });
-  box.append(head, progress, list);
+  box.append(progress, list);
   // Sin tienda todavía: probar con pedidos inventados y llegar a imprimir el
   // primer rótulo en un minuto (POST /orders/sample/, utils.js).
   const storeStep = onboarding.steps.find((step) => step.key === "store");
@@ -576,7 +454,6 @@ async function loadDashboard() {
       return;
     }
     loadToday();
-    setupPeriodSwitch();
     renderSampleOrdersNotice(document.getElementById("sampleNotice"), { onChange: () => window.location.reload() });
   } catch (err) {
     if (!err || !err.isSessionExpired) {
@@ -595,33 +472,3 @@ if (!hasSession()) {
 } else {
   loadDashboard();
 }
-
-// La fecha de hoy sobre el título ("martes 11 de noviembre").
-(function showToday() {
-  const el = document.getElementById("dashboardDate");
-  if (!el) return;
-  el.textContent = new Date().toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long" });
-})();
-
-// "Tu ingreso anterior: ayer 18:40, Chrome en Windows · Ver actividad"
-// (previous_login, del ingreso actual). Ayuda a notar uno que no fue uno.
-function renderPreviousLogin(user) {
-  const el = document.getElementById("previousLogin");
-  const previous = user && user.previous_login;
-  if (!el || !previous || !previous.at) return;
-  const when = new Date(previous.at);
-  const today = new Date();
-  const yesterday = new Date(today.getTime() - 86400000);
-  const time = when.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" });
-  let day = when.toLocaleDateString("es-AR", { day: "numeric", month: "long" });
-  if (when.toDateString() === today.toDateString()) day = "hoy";
-  else if (when.toDateString() === yesterday.toDateString()) day = "ayer";
-  el.textContent = `Tu ingreso anterior: ${day} ${time}, ${previous.browser} · `;
-  const link = document.createElement("a");
-  link.href = "seguridad.html#actividad";
-  link.textContent = "Ver actividad";
-  el.append(link);
-  el.hidden = false;
-}
-
-renderPreviousLogin(getCurrentUser());

@@ -3,6 +3,10 @@
 // (no se puede dar lo que uno no tiene, ni tocar al dueño ni a uno mismo);
 // acá se arma la pantalla y se muestra cómo terminó cada acción.
 
+// Estadísticas fue una pestaña de acá hasta 2026-12-02: los links viejos
+// (equipo.html#estadisticas) van a su página.
+if (window.location.hash === "#estadisticas") window.location.replace("estadisticas.html");
+
 const API_BASE = window.APP_CONFIG.API_BASE;
 const TEAM_URL = `${API_BASE}/team/`;
 const apiFetch = (url, options) => window.Auth.apiFetch(url, options);

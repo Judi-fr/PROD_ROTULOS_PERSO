@@ -3,9 +3,9 @@
 // modo "despachar", POST /orders/<id>/ship/ lo marca despachado — con unos
 // segundos para deshacer (appUndoable), porque el cambio avisa a la tienda.
 //
-// La cámara usa el lector del navegador (BarcodeDetector: Chrome en Android y
-// en escritorio); donde no existe (Safari del iPhone, Firefox) se carga
-// @zxing/browser de jsDelivr. Una pistola lectora "tipea" el código y Enter,
+// La cámara lee cada cuadro con el lector del navegador (BarcodeDetector, Chrome
+// en Android) y con @zxing/browser de jsDelivr, alternando; donde uno de los
+// dos no existe (Safari del iPhone, Firefox) se usa el otro. Una pistola lectora "tipea" el código y Enter,
 // así que el campo de texto sirve para las dos cosas.
 
 (function () {
@@ -22,7 +22,6 @@
   const video = document.getElementById("scanVideo");
   const results = document.getElementById("scanResults");
   let stream = null;
-  let zxingControls = null;
   let scanning = false;
   let lastCode = "";
   let lastCodeAt = 0;
@@ -40,11 +39,24 @@
     return [address.recipient_name, [address.city, address.state].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
   }
 
+  // El sonido necesita un AudioContext creado con un toque del usuario: uno
+  // creado después (al leer un código) arranca suspendido en Android y no suena.
+  let audio = null;
+  function unlockAudio() {
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      if (audio.state === "suspended") audio.resume();
+    } catch (err) {
+      audio = null;
+    }
+  }
+
   // Un pitido corto (y una vibración en el celular): con el rótulo en la mano
   // no se mira la pantalla en cada lectura.
   function feedback(ok) {
     try {
-      const context = new (window.AudioContext || window.webkitAudioContext)();
+      unlockAudio();
+      const context = audio;
       const tone = context.createOscillator();
       tone.frequency.value = ok ? 880 : 220;
       tone.connect(context.destination);
@@ -126,7 +138,12 @@
     const code = String(raw || "").trim();
     if (!code || busy) return;
     const now = Date.now();
-    if (code === lastCode && now - lastCodeAt < SAME_CODE_MS) return;
+    // Mientras el mismo rótulo sigue frente a la cámara no se vuelve a leer
+    // (antes se releía cada 4 s y en "despachar" lo mandaba dos veces).
+    if (code === lastCode && now - lastCodeAt < SAME_CODE_MS) {
+      lastCodeAt = now;
+      return;
+    }
     lastCode = code;
     lastCodeAt = now;
     busy = true;
@@ -165,6 +182,20 @@
     document.getElementById("stopCameraBtn").hidden = !on;
   }
 
+  // Los dos lectores leen el mismo cuadro: el del navegador (BarcodeDetector,
+  // Chrome en Android) y ZXing. En un celular real el del navegador a veces no
+  // devuelve nada con un cuadro que ZXing sí lee (y al revés), así que si los
+  // dos están se usan los dos, alternando.
+  const FRAME_MS = 150;
+  const NO_READ_HINT_MS = 8000;
+  const ZXING_MAX_WIDTH = 1280;
+  const fullFrame = document.createElement("canvas");
+  const cropFrame = document.createElement("canvas");
+  let detector = null;
+  let zxingReader = null;
+  let tickCount = 0;
+  let lastReadAt = 0;
+
   async function nativeDetector() {
     if (!("BarcodeDetector" in window)) return null;
     try {
@@ -188,45 +219,120 @@
     });
   }
 
+  async function zxingDecoder() {
+    try {
+      const ZXing = await loadZxing();
+      const format = ZXing.BarcodeFormat;
+      // Claves de DecodeHintType de @zxing/library (no las exporta el paquete
+      // del navegador): 2 = POSSIBLE_FORMATS, 3 = TRY_HARDER.
+      const hints = new Map([
+        [2, [format.CODE_128, format.QR_CODE, format.EAN_13, format.CODE_39]],
+        [3, true],
+      ]);
+      return new ZXing.BrowserMultiFormatReader(hints);
+    } catch (err) {
+      return null;
+    }
+  }
+
+  // ZXing lee la zona del recuadro guía (y no más de 1280 px de ancho: en el
+  // celular un cuadro de 1920 entero tarda demasiado).
+  function zxingRead(width, height) {
+    const cropWidth = Math.round(width * 0.9);
+    const cropHeight = Math.round(height * 0.7);
+    const scale = Math.min(1, ZXING_MAX_WIDTH / cropWidth);
+    cropFrame.width = Math.round(cropWidth * scale);
+    cropFrame.height = Math.round(cropHeight * scale);
+    cropFrame
+      .getContext("2d", { willReadFrequently: true })
+      .drawImage(fullFrame, (width - cropWidth) / 2, (height - cropHeight) / 2, cropWidth, cropHeight, 0, 0, cropFrame.width, cropFrame.height);
+    try {
+      return zxingReader.decodeFromCanvas(cropFrame).getText();
+    } catch (err) {
+      return "";
+    }
+  }
+
+  async function readFrame() {
+    const width = video.videoWidth;
+    const height = video.videoHeight;
+    if (!width || !height) return "";
+    fullFrame.width = width;
+    fullFrame.height = height;
+    fullFrame.getContext("2d", { willReadFrequently: true }).drawImage(video, 0, 0, width, height);
+    tickCount += 1;
+    const useZxing = zxingReader && (!detector || tickCount % 2 === 0);
+    if (!useZxing && detector) {
+      try {
+        const codes = await detector.detect(fullFrame);
+        if (codes.length) return codes[0].rawValue;
+      } catch (err) {
+        // Un cuadro que no se pudo leer: se sigue con el próximo.
+      }
+      return "";
+    }
+    return useZxing ? zxingRead(width, height) : "";
+  }
+
+  function showLiveHint(text) {
+    const hint = document.getElementById("scanLiveHint");
+    hint.textContent = text || "";
+    hint.hidden = !text;
+  }
+
+  async function tick() {
+    if (!scanning) return;
+    const code = await readFrame();
+    if (code) {
+      lastReadAt = Date.now();
+      showLiveHint("");
+      handleCode(code);
+    } else if (Date.now() - lastReadAt > NO_READ_HINT_MS) {
+      showLiveHint(
+        "Todavía no leímos ningún código. Acercá el rótulo hasta que el código llene el recuadro, con buena luz y sin reflejos. Desde la pantalla de una computadora cuesta más: probá con el rótulo impreso."
+      );
+    }
+    if (scanning) setTimeout(tick, FRAME_MS);
+  }
+
+  async function openCamera() {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+      audio: false,
+    });
+    const [track] = stream.getVideoTracks();
+    try {
+      // Enfoque continuo donde el celular lo permite: con el foco fijo un
+      // rótulo cerca sale borroso y no se lee.
+      if (track && track.getCapabilities && (track.getCapabilities().focusMode || []).includes("continuous")) {
+        await track.applyConstraints({ advanced: [{ focusMode: "continuous" }] });
+      }
+    } catch (err) {
+      // Sin enfoque continuo se usa el que tenga.
+    }
+    return stream;
+  }
+
   async function startCamera() {
     const hint = document.getElementById("cameraHint");
+    unlockAudio();
     if (!navigator.mediaDevices?.getUserMedia) {
       hint.textContent = "Este navegador no deja usar la cámara. Usá una pistola lectora o escribí el número.";
       return;
     }
     try {
-      const detector = await nativeDetector();
-      if (detector) {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
-        video.srcObject = stream;
-        await video.play();
-        showCamera(true);
-        scanning = true;
-        const tick = async () => {
-          if (!scanning) return;
-          try {
-            const codes = await detector.detect(video);
-            if (codes.length) handleCode(codes[0].rawValue);
-          } catch (err) {
-            // Un cuadro que no se pudo leer: se sigue con el próximo.
-          }
-          setTimeout(tick, 200);
-        };
-        tick();
-        return;
-      }
-      const ZXing = await loadZxing();
-      const reader = new ZXing.BrowserMultiFormatReader();
+      [detector, zxingReader] = await Promise.all([nativeDetector(), zxingDecoder()]);
+      if (!detector && !zxingReader) throw new Error("No se pudo cargar el lector de códigos.");
+      stream = await openCamera();
+      video.srcObject = stream;
+      await video.play();
       showCamera(true);
-      zxingControls = await reader.decodeFromConstraints(
-        { video: { facingMode: "environment" } },
-        video,
-        (result) => {
-          if (result) handleCode(result.getText());
-        }
-      );
+      showLiveHint("");
+      scanning = true;
+      lastReadAt = Date.now();
+      tick();
     } catch (err) {
-      showCamera(false);
+      stopCamera();
       hint.textContent =
         err && err.name === "NotAllowedError"
           ? "No diste permiso para usar la cámara. Podés darlo en los ajustes del navegador, o usar una pistola lectora."
@@ -236,11 +342,10 @@
 
   function stopCamera() {
     scanning = false;
-    if (zxingControls) zxingControls.stop();
-    zxingControls = null;
     if (stream) stream.getTracks().forEach((track) => track.stop());
     stream = null;
     video.srcObject = null;
+    showLiveHint("");
     showCamera(false);
   }
 
@@ -265,7 +370,7 @@
     input.focus();
   });
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden && (stream || zxingControls)) stopCamera();
+    if (document.hidden && stream) stopCamera();
   });
   document.getElementById("scanInput").focus();
 })();
