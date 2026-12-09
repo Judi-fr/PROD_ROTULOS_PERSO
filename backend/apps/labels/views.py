@@ -281,13 +281,18 @@ class LabelTemplateViewSet(viewsets.ModelViewSet):
             user=request.user,
             note=f"Copia de «{original.name}»" + (f" (versión {current})" if current else ""),
         )
+        copied = False
         if original.preview:
-            copy.preview.save(
-                original.preview.name.rsplit("/", 1)[-1],
-                ContentFile(original.preview.read()),
-                save=True,
-            )
-        else:
+            try:
+                copy.preview.save(
+                    original.preview.name.rsplit("/", 1)[-1],
+                    ContentFile(original.preview.read()),
+                    save=True,
+                )
+                copied = True
+            except (FileNotFoundError, OSError):
+                pass  # la miniatura del original se perdió: se dibuja de nuevo
+        if not copied:
             refresh_template_thumbnail(copy)
         record(
             request,

@@ -608,6 +608,35 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
+# En ECS el disco de cada tarea se borra al reemplazarla: ahí los archivos van a
+# un bucket S3 privado (ver apps/common/media.py). Vacío = disco local
+# (desarrollo, tests y docker-compose con Caddy). Las credenciales salen de la
+# cadena de boto3: en ECS, el rol de la tarea; nunca claves en el .env.
+MEDIA_S3_BUCKET = env("MEDIA_S3_BUCKET", default="")
+if MEDIA_S3_BUCKET:
+    STORAGES = {
+        "default": {
+            "BACKEND": "apps.common.media.MediaS3Storage",
+            "OPTIONS": {
+                "bucket_name": MEDIA_S3_BUCKET,
+                "region_name": env("MEDIA_S3_REGION", default="us-east-2"),
+                # Carpeta dentro del bucket, por si algún día guarda otras cosas.
+                "location": env("MEDIA_S3_PREFIX", default="media"),
+                # Como el disco: dos "logo.png" de comercios distintos no se
+                # pisan (S3Storage por defecto sobrescribe).
+                "file_overwrite": False,
+                "default_acl": None,
+                "querystring_auth": False,
+            },
+        },
+        "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+    }
+
+# Si Django sirve las carpetas públicas de /media/ (apps.common.media.public_media).
+# Con S3 sí: no hay Caddy que lo haga. Con disco local lo hace Caddy (prod) o
+# `static()` (DEBUG).
+MEDIA_SERVE_PUBLIC = env.bool("MEDIA_SERVE_PUBLIC", default=bool(MEDIA_S3_BUCKET))
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # ---------------------------------------------------------------------------

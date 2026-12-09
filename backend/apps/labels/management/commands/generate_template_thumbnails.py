@@ -1,13 +1,14 @@
 """``python manage.py generate_template_thumbnails`` — miniaturas de las
-plantillas que no tienen (las creadas antes de que existieran, o una cuyo
-diseño no se pudo dibujar). ``--all`` las rehace todas, por ejemplo después de
+plantillas que no tienen (las creadas antes de que existieran, una cuyo diseño
+no se pudo dibujar, o una cuyo archivo se perdió: la fila la nombra pero el
+almacenamiento no la tiene). ``--all`` las rehace todas, por ejemplo después de
 cambiar el renderer. Idempotente: correrlo dos veces no hace nada nuevo.
 """
 
 from django.core.management.base import BaseCommand
 
 from apps.labels.models import LabelTemplate
-from apps.labels.thumbnails import refresh_template_thumbnail
+from apps.labels.thumbnails import preview_file_missing, refresh_template_thumbnail
 
 
 class Command(BaseCommand):
@@ -19,7 +20,7 @@ class Command(BaseCommand):
     def handle(self, *args, all=False, **options):
         templates = LabelTemplate.objects.filter(is_active=True).order_by("pk")
         if not all:
-            templates = templates.filter(preview__in=["", None])
+            templates = [template for template in templates if preview_file_missing(template)]
         done = failed = 0
         for template in templates:
             if refresh_template_thumbnail(template):

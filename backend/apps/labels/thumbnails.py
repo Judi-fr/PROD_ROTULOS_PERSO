@@ -59,9 +59,27 @@ def refresh_template_thumbnail(template) -> bool:
     except Exception:
         logger.exception("No se pudo generar la miniatura de la plantilla %s", template.pk)
         return False
-    if template.preview:
-        template.preview.delete(save=False)
-    template.preview.save(f"plantilla-{template.pk}.png", ContentFile(png), save=False)
+    try:
+        if template.preview:
+            template.preview.delete(save=False)
+        template.preview.save(f"plantilla-{template.pk}.png", ContentFile(png), save=False)
+    except Exception:
+        # El almacenamiento (S3) no respondió: la plantilla se guarda igual.
+        logger.exception("No se pudo guardar la miniatura de la plantilla %s", template.pk)
+        return False
     # Solo el campo de la imagen: no pisar lo que otro request haya guardado.
     type(template).objects.filter(pk=template.pk).update(preview=template.preview.name)
     return True
+
+
+def preview_file_missing(template) -> bool:
+    """Si la plantilla dice tener miniatura pero el archivo ya no está (en ECS
+    se perdían con el disco de cada tarea). Si el almacenamiento no contesta,
+    se la da por presente: no es motivo para regenerarlas todas."""
+    if not template.preview:
+        return True
+    try:
+        return not template.preview.storage.exists(template.preview.name)
+    except Exception:
+        logger.exception("No se pudo comprobar la miniatura de la plantilla %s", template.pk)
+        return False

@@ -148,7 +148,17 @@ def check_label_batches(now):
 
 
 def check_disk(now):
-    """El disco de los archivos generados (PDF de los lotes, logos)."""
+    """El disco de los archivos generados (PDF de los lotes, logos), o el
+    bucket S3 cuando viven ahí (ECS): entonces lo que importa es que se pueda
+    llegar, no el espacio libre."""
+    if settings.MEDIA_S3_BUCKET:
+        from django.core.files.storage import default_storage
+
+        try:
+            default_storage.exists("monitoreo/sonda")
+        except Exception as exc:
+            return ERROR, f"No se llega al bucket de archivos {settings.MEDIA_S3_BUCKET}: {exc}"
+        return OK, f"Archivos en S3 ({settings.MEDIA_S3_BUCKET})."
     # MEDIA_ROOT recién existe cuando se guardó el primer archivo.
     path = settings.MEDIA_ROOT if os.path.isdir(settings.MEDIA_ROOT) else settings.BASE_DIR
     usage = shutil.disk_usage(path)
