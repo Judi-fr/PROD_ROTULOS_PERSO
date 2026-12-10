@@ -102,10 +102,11 @@ class DocumentViewSet(
 
         filename = document.download_name
         content_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
-        response = FileResponse(
-            document.file.open("rb"), content_type=content_type, as_attachment=True, filename=filename
-        )
-        return response
+        try:
+            handle = document.file.open("rb")
+        except FileNotFoundError:
+            raise Http404("El archivo de este documento ya no está disponible. Generalo de nuevo.")
+        return FileResponse(handle, content_type=content_type, as_attachment=True, filename=filename)
 
 
 class AdminDocumentPagination(UserAdminPagination):

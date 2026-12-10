@@ -107,3 +107,28 @@ class TemplateThumbnailTests(APITestCase):
         out = StringIO()
         call_command("generate_template_thumbnails", stdout=out)
         self.assertIn("Miniaturas generadas: 0.", out.getvalue())
+
+    def test_command_redraws_a_thumbnail_whose_file_was_lost(self):
+        # En ECS el disco de la tarea se borraba: la fila nombraba un PNG que ya no existía.
+        response = self.create_template()
+        template = LabelTemplate.objects.get(pk=response.data["id"])
+        template.preview.storage.delete(template.preview.name)
+        call_command("generate_template_thumbnails", stdout=StringIO())
+        template.refresh_from_db()
+        self.assertTrue(template.preview.storage.exists(template.preview.name))
+        self.assertEqual(self.thumbnail_of(template.pk).width, THUMBNAIL_WIDTH_PX)
+
+    def test_duplicate_of_a_template_whose_thumbnail_was_lost_draws_a_new_one(self):
+        response = self.create_template()
+        original = LabelTemplate.objects.get(pk=response.data["id"])
+        original.preview.storage.delete(original.preview.name)
+        response = self.client.post(f"/api/v1/labels/templates/{original.pk}/duplicate/", **self.headers)
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(self.thumbnail_of(response.data["id"]).width, THUMBNAIL_WIDTH_PX)
+
+    def test_a_storage_failure_on_save_still_saves_the_template(self):
+        with patch("django.db.models.fields.files.FieldFile.save", side_effect=OSError("S3 caído")), self.assertLogs(
+            "apps.labels.thumbnails", level="ERROR"
+        ):
+            response = self.create_template()
+        self.assertEqual(response.status_code, 201, response.data)
