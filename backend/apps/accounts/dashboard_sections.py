@@ -33,6 +33,50 @@ FUNCTION_HINTS = {
 }
 
 
+
+# La guía de cada sección (2026-12-10, opción B del boceto aprobada por el
+# usuario): un recuadro arriba de la página con todas las funciones de la
+# sección, qué hace cada una y un botón para ir, que se oculta con "Ya lo
+# entendí". A diferencia de FUNCTION_HINTS, acá van TODAS las funciones (la
+# guía las muestra todas, también las de nombre claro). Por URL; una función
+# nueva de la barra suma su línea acá.
+GUIDE_TEXTS = {
+    "pedidos.html": "Todos tus pedidos: despachá, imprimí y seguí cada uno.",
+    "escanear.html": "Leé el código del rótulo con la cámara para encontrar o despachar el pedido.",
+    "importar.html": "Cargá muchos pedidos de una vez desde una planilla.",
+    "estado_pedidos.html": "Pasá muchos pedidos juntos a despachado o cancelado.",
+    "exportar_pedidos.html": "Bajá tus pedidos en una planilla de Excel o CSV.",
+    "imprimir_rotulos.html": "Elegí pedidos y sacá sus rótulos en PDF o en tu impresora.",
+    "documentos.html": "Los rótulos que ya generaste, para descargarlos de nuevo.",
+    "cola_impresion.html": "Lo que se está mandando a tus impresoras.",
+    "impresoras.html": "Conectá tus impresoras para imprimir sin descargar archivos.",
+    "mis_plantillas.html": "Los diseños que ya armaste. Al imprimir elegís uno.",
+    "galeria_plantillas.html": "Empezá un diseño desde la galería o en blanco.",
+    "importar_rotulo.html": "Sacale una foto a un rótulo de papel y lo copiamos.",
+    "tiendas.html": "Tus tiendas conectadas y cómo salen sus rótulos.",
+    "rotulos_tienda.html": "Los rótulos que Tiendanube te pidió desde su panel.",
+    "tarifas_envio.html": "Tus precios de envío por código postal y peso.",
+    "checkout_transportistas.html": "Que tus compradores vean el precio del transportista al comprar.",
+    "equipo.html#datos": "Nombre, CUIT, remitente y logo de tu comercio.",
+    "equipo.html#miembros": "Quién trabaja en tu comercio y qué puede hacer cada persona.",
+    "equipo.html#actividad": "Qué hizo cada persona del equipo y cuándo.",
+    "ayuda.html#preguntas": "Las dudas más comunes, respondidas.",
+    "ayuda.html#nuevo-mensaje": "Escribinos y te respondemos por acá y por mail.",
+    "notificaciones.html": "Lo que se rompió en tu comercio y necesita que lo mires.",
+}
+
+# Qué es cada sección, en una línea (el título de la guía).
+SECTION_DESCRIPTIONS = {
+    "orders": "Lo que entra de tus tiendas y lo que cargás a mano.",
+    "print": "Los rótulos de tus pedidos, en papel o en tu impresora.",
+    "design": "Cómo se ve el rótulo que pegás en cada paquete.",
+    "stores": "Las tiendas de donde llegan tus pedidos.",
+    "carriers": "Las empresas con las que despachás y lo que cobrás por el envío.",
+    "business": "Los datos de tu comercio y las personas que trabajan en él.",
+    "help": "Dudas, soporte y avisos.",
+}
+
+
 def _links(user, candidates):
     links = []
     for label, url, permission in candidates:
@@ -41,6 +85,10 @@ def _links(user, candidates):
         link = {"label": label, "url": url}
         if url in FUNCTION_HINTS:
             link["hint"] = FUNCTION_HINTS[url]
+        if url in GUIDE_TEXTS:
+            link["guide"] = GUIDE_TEXTS[url]
+        elif url.startswith("transportista.html?carrier="):
+            link["guide"] = f"Conectá tu cuenta de {label} para cotizar, despachar e imprimir su etiqueta."
         links.append(link)
     return links
 
@@ -175,7 +223,7 @@ def build_sidebar(user):
             "key": key, "label": label, "icon": icon, "url": url,
             "links": [] if disabled else _links(user, links),
             "match": list(match), "badge": None if disabled else badge, "place": place,
-            "disabled": disabled,
+            "disabled": disabled, "description": SECTION_DESCRIPTIONS.get(key, ""),
         })
 
     # Quien administra y no está en ningún comercio tiene por Inicio el
@@ -226,7 +274,11 @@ def build_sidebar(user):
     if show("stores.manage"):
         add(
             "stores", "Tiendas", "storefront", "tiendas.html",
-            [("Rótulos pedidos por la tienda", "rotulos_tienda.html", "orders.view")],
+            # "Mis tiendas" primero, como las otras secciones: si no, la
+            # pantalla principal no estaba en la lista y la única función
+            # parecía otra cosa (2026-12-10).
+            [("Mis tiendas", "tiendas.html", None),
+             ("Rótulos pedidos por la tienda", "rotulos_tienda.html", "orders.view")],
             match=("integraciones.html",),
         )
     if show("carriers.manage"):
@@ -287,7 +339,7 @@ def build_sidebar(user):
         items.append({
             "key": "admin", "label": "Administración", "icon": "shield-check", "url": admin_links[0]["url"],
             "links": admin_links, "match": ["comercio_usuario.html"], "badge": None,
-            "place": "main", "disabled": False,
+            "place": "main", "disabled": False, "description": "",
         })
     return items
 

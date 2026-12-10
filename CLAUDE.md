@@ -2115,6 +2115,15 @@ and the email moved under the name (no Email column; email order stays in "Orden
   URL) adds `hint` to sidebar and section links; `app_sidebar.js` shows it as the link's tooltip and the Ctrl+K search
   (`collectTools`, which now also indexes the sidebar) shows it and searches in it ("despachado" finds Escanear and
   Cambiar estado). A new function whose name doesn't explain itself gets a line there.
+- **Section guide (2026-12-10, option B of the mockup approved by the user)**: on every page that is one of a section's
+  functions (sections with 2+ links, not Administración), `app_sidebar.js` (`renderGuide`) puts a box at the top of
+  `<main>` — "En <sección> podés:" + the section's `description` (`SECTION_DESCRIPTIONS`) and one card per function
+  with its `guide` text (`GUIDE_TEXTS`, by URL, ALL functions; carriers' is generated), a link to go and "Estás acá" on
+  the current one (exact URL with ?/#, else the same page without ?/#; `hashchange` re-renders for Mi comercio's tabs).
+  Not on pages only in `match` (the editor). "Ya lo entendí" hides it in every section (`localStorage
+  .sectionGuideHidden`); then a "?" button in the topbar (`#topbarGuideBtn`) shows it again. A new sidebar function
+  gets its line in `GUIDE_TEXTS` (pinned by `test_sidebar.py`). Tiendas' links now start with "Mis tiendas" like the
+  other sections.
 - **Inicio trimmed (2026-12-02, mockup approved by the user: "mucha información innecesaria")**. Inicio
   (`dashboard.html`) keeps only the title, Primeros pasos, the four numbers (no hint line), "Qué hacer ahora" (delayed
   orders, print/dispatch ONLY with their button — without it they repeated the numbers — shipment problems and

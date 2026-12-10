@@ -129,3 +129,17 @@ class SidebarTests(APITestCase):
         self.assertIn("despachado", links["escanear.html"]["hint"])
         self.assertIn("descargarlos", links["documentos.html"]["hint"])
         self.assertNotIn("hint", links["pedidos.html"])
+
+    def test_cada_funcion_del_comercio_trae_su_texto_para_la_guia(self):
+        # 2026-12-10 (opción B del boceto): arriba de cada página de una
+        # sección, una guía con todas sus funciones y qué hace cada una.
+        items = sidebar(self.client, self.owner)
+        for key in ("orders", "print", "design", "stores", "carriers", "business", "help"):
+            self.assertTrue(items[key]["description"], key)
+            for link in items[key]["links"]:
+                self.assertTrue(link.get("guide"), link["url"])
+        self.assertEqual(items["admin"]["description"] if "admin" in items else "", "")
+
+    def test_tiendas_empieza_por_mis_tiendas(self):
+        links = [link["url"] for link in sidebar(self.client, self.owner)["stores"]["links"]]
+        self.assertEqual(links, ["tiendas.html", "rotulos_tienda.html"])
