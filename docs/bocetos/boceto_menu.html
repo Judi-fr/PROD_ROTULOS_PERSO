@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Boceto · Guía de cada sección</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1/src/regular/style.css">
+<style>
+:root{--bg:#f5f5f4;--surface:#fff;--surface-2:#fafaf9;--line:#e7e5e4;--ink:#1c1917;--ink-2:#44403c;--muted:#6b6560;--accent:#308028;--accent-50:#eef6ec;--accent-100:#d9ecd5;--accent-700:#245f1e;--r:12px}
+*{box-sizing:border-box}body{margin:0;font-family:Geist,system-ui,sans-serif;background:#e9e7e4;color:var(--ink);font-size:14px;padding:28px}
+h1.top{font-size:22px;margin:0 0 4px}p.lead{color:var(--muted);margin:0 0 24px;max-width:900px;line-height:1.5}
+.opt{margin-bottom:40px}.opt>h2{font-size:18px;margin:0 0 4px}.opt>p{color:var(--muted);margin:0 0 12px;max-width:900px;line-height:1.5}
+.frame{display:grid;grid-template-columns:220px 1fr;background:var(--bg);border:1px solid var(--line);border-radius:16px;overflow:hidden;min-height:440px;box-shadow:0 2px 10px rgba(28,25,23,.06)}
+.side{background:var(--surface);border-right:1px solid var(--line);padding:14px 10px;font-size:13px}
+.side .brand{font-weight:700;padding:4px 8px 12px}.side .lbl{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;padding:6px 8px}
+.it{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:8px;color:var(--ink-2)}
+.it i{font-size:17px}.it.on{background:var(--accent);color:#fff;font-weight:600}
+.it .b{margin-left:auto;background:var(--line);border-radius:99px;font-size:11px;padding:0 7px;color:var(--ink-2)}
+.sub{margin:2px 0 6px 18px;border-left:1px solid var(--line);padding-left:8px}
+.sub a{display:block;padding:5px 8px;border-radius:6px;color:var(--muted);text-decoration:none}
+.sub a.on{background:var(--accent-50);color:var(--accent-700);font-weight:600}
+.main{padding:22px 26px}
+.main h3{font-size:22px;margin:0 0 4px}.main .desc{color:var(--muted);margin:0 0 18px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px;display:flex;flex-direction:column;gap:8px}
+.card .ic{width:36px;height:36px;border-radius:10px;background:var(--accent-50);color:var(--accent);display:grid;place-items:center;font-size:20px}
+.card b{font-size:15px}.card span{color:var(--muted);line-height:1.45;flex:1}
+.btn{display:inline-flex;align-items:center;gap:6px;border-radius:8px;padding:7px 12px;font:inherit;font-weight:600;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;align-self:flex-start}
+.btn.p{background:var(--accent);border-color:var(--accent);color:#fff}
+.card.today{border-color:var(--accent-100);box-shadow:inset 0 0 0 1px var(--accent-100)}
+.tag{font-size:11px;font-weight:600;color:var(--accent-700);background:var(--accent-50);border-radius:99px;padding:2px 8px;align-self:flex-start}
+/* opción B */
+.guide{background:var(--surface);border:1px solid var(--accent-100);border-radius:var(--r);padding:14px 16px;margin-bottom:18px}
+.guide .gh{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.guide .gh i{color:var(--accent);font-size:18px}.guide .gh b{font-size:14px}
+.guide .gh .x{margin-left:auto;color:var(--muted);font-size:13px;display:flex;align-items:center;gap:4px;cursor:pointer}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.step{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;gap:10px;background:var(--surface-2);text-decoration:none;color:inherit}
+.step i{font-size:18px;color:var(--muted);margin-top:1px}
+.step b{display:block;font-size:13px;margin-bottom:2px}.step span{color:var(--muted);font-size:12.5px;line-height:1.4}
+.step.on{border-color:var(--accent);background:var(--accent-50)}.step.on i{color:var(--accent)}
+.step .here{font-size:11px;color:var(--accent-700);font-weight:600}
+.fake{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);height:170px;display:grid;place-items:center;color:var(--muted)}
+.qbtn{display:inline-flex;align-items:center;gap:5px;color:var(--muted);font-size:12.5px;border:1px solid var(--line);border-radius:99px;padding:3px 10px;background:var(--surface)}
+.note{background:#fff8e6;border:1px solid #f1dfae;border-radius:10px;padding:10px 14px;margin-top:10px;max-width:900px;line-height:1.5;color:#5c4813}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+</style>
+</head>
+<body>
+<h1 class="top">Boceto: que cada sección explique sus opciones</h1>
+<p class="lead">Hoy “Tiendas” abre su propia pantalla y debajo lista otra función, pero “Diseño de rótulos” y “Transportistas” abren directamente su primera opción (Mis plantillas, Andreani), así que parece que el menú eligió solo. Las dos ideas de tu imagen, aplicadas a “Diseño de rótulos”:</p>
+
+<section class="opt">
+<h2>Opción A · Portada de la sección</h2>
+<p>Al tocar la sección en el menú se abre una página propia con qué es cada opción y un botón para ir. Las opciones siguen listadas debajo en el menú, pero ninguna queda marcada hasta que entrás a una.</p>
+<div class="frame">
+ <nav class="side">
+  <div class="brand">Rótulos</div><div class="lbl">Menú</div>
+  <div class="it"><i class="ph ph-house-simple"></i>Inicio</div>
+  <div class="it"><i class="ph ph-package"></i>Pedidos<span class="b">4</span></div>
+  <div class="it"><i class="ph ph-printer"></i>Imprimir<span class="b">1</span></div>
+  <div class="it on"><i class="ph ph-squares-four"></i>Diseño de rótulos</div>
+  <div class="sub"><a>Mis plantillas</a><a>Nueva plantilla</a><a>Desde una foto</a></div>
+  <div class="it"><i class="ph ph-chart-bar"></i>Estadísticas</div>
+  <div class="it"><i class="ph ph-storefront"></i>Tiendas</div>
+  <div class="it"><i class="ph ph-truck"></i>Transportistas y tarifas</div>
+ </nav>
+ <main class="main">
+  <h3>Diseño de rótulos</h3>
+  <p class="desc">Cómo se ve el rótulo que pegás en cada paquete.</p>
+  <div class="cards">
+   <div class="card today"><div class="ic"><i class="ph ph-squares-four"></i></div><span class="tag">Tenés 3</span><b>Mis plantillas</b><span>Los diseños que ya armaste. Al imprimir elegís uno y cada pedido sale con sus datos.</span><a class="btn p">Ver mis plantillas</a></div>
+   <div class="card"><div class="ic"><i class="ph ph-plus"></i></div><b>Nueva plantilla</b><span>Empezá de un diseño de la galería o en blanco, y cambiá textos, logo, colores y códigos.</span><a class="btn">Crear una</a></div>
+   <div class="card"><div class="ic"><i class="ph ph-camera"></i></div><b>Desde una foto</b><span>Sacale una foto a un rótulo que ya usás en papel y lo copiamos como plantilla.</span><a class="btn">Subir una foto</a></div>
+  </div>
+ </main>
+</div>
+<p class="note"><b>Ojo:</b> suma un clic para llegar a lo de todos los días. La usaría solo en las secciones con opciones parejas (Diseño, Transportistas, Mi comercio, Ayuda). Pedidos e Imprimir seguirían yendo directo a su pantalla de trabajo. Además se parece al “Configuración” que probamos el 2/12 y no te gustó.</p>
+</section>
+
+<section class="opt">
+<h2>Opción B · Guía arriba de la página, que se puede ocultar (recomendada)</h2>
+<p>El menú sigue llevando a la pantalla de siempre, y arriba aparece un recuadro con todas las opciones de la sección: qué hace cada una, un botón para ir y la actual marcada. Con “Ya lo entendí” se oculta en todas las secciones; el “?” al lado del título lo vuelve a mostrar.</p>
+<div class="pair">
+<div class="frame" style="grid-template-columns:180px 1fr">
+ <nav class="side">
+  <div class="brand">Rótulos</div><div class="lbl">Menú</div>
+  <div class="it"><i class="ph ph-house-simple"></i>Inicio</div>
+  <div class="it"><i class="ph ph-package"></i>Pedidos<span class="b">4</span></div>
+  <div class="it on"><i class="ph ph-squares-four"></i>Diseño</div>
+  <div class="sub"><a class="on">Mis plantillas</a><a>Nueva plantilla</a><a>Desde una foto</a></div>
+  <div class="it"><i class="ph ph-storefront"></i>Tiendas</div>
+ </nav>
+ <main class="main">
+  <div class="guide">
+   <div class="gh"><i class="ph ph-compass"></i><b>En Diseño de rótulos podés:</b><span class="x"><i class="ph ph-check"></i>Ya lo entendí</span></div>
+   <div class="steps">
+    <a class="step on"><i class="ph ph-squares-four"></i><div><b>Mis plantillas</b><span>Los diseños que ya armaste.</span><div class="here">Estás acá</div></div></a>
+    <a class="step"><i class="ph ph-plus"></i><div><b>Nueva plantilla</b><span>De la galería o en blanco.</span></div></a>
+    <a class="step"><i class="ph ph-camera"></i><div><b>Desde una foto</b><span>Copiamos un rótulo de papel.</span></div></a>
+   </div>
+  </div>
+  <h3 style="font-size:18px">Mis plantillas</h3>
+  <div class="fake">(la pantalla de siempre)</div>
+ </main>
+</div>
+<div class="frame" style="grid-template-columns:180px 1fr">
+ <nav class="side">
+  <div class="brand">Rótulos</div><div class="lbl">Menú</div>
+  <div class="it"><i class="ph ph-house-simple"></i>Inicio</div>
+  <div class="it"><i class="ph ph-package"></i>Pedidos<span class="b">4</span></div>
+  <div class="it on"><i class="ph ph-squares-four"></i>Diseño</div>
+  <div class="sub"><a class="on">Mis plantillas</a><a>Nueva plantilla</a><a>Desde una foto</a></div>
+  <div class="it"><i class="ph ph-storefront"></i>Tiendas</div>
+ </nav>
+ <main class="main">
+  <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px"><h3 style="font-size:18px;margin:0">Mis plantillas</h3><span class="qbtn"><i class="ph ph-question"></i>Qué hay en esta sección</span></div>
+  <div class="fake" style="height:250px">(la pantalla de siempre)</div>
+ </main>
+</div>
+</div>
+<p class="note">Izquierda: alguien nuevo. Derecha: después de “Ya lo entendí”. No suma clics, sirve igual para Tiendas (Mis tiendas · Rótulos pedidos por la tienda) y Transportistas (Andreani · Correo · OCA · Tarifas · Checkout), y los textos salen de la misma lista que hoy alimenta las ayudas del menú y la búsqueda Ctrl+K.</p>
+</section>
+
+<section class="opt">
+<h2>En las dos opciones, además</h2>
+<p>Que el menú sea parejo: la primera opción de cada sección es su pantalla principal con un nombre propio. Tiendas pasaría a mostrar “Mis tiendas” y después “Rótulos pedidos por la tienda”, así se ve igual que Diseño y Transportistas.</p>
+</section>
+</body>
+</html>
