@@ -267,6 +267,7 @@
 
     aside.append(head, team, search, nav, foot);
     updateBell();
+    renderGuide();
   }
 
   // Un punto rojo (error) o ámbar (advertencia) en "Estado del sistema" y en
@@ -419,6 +420,171 @@
       return response;
     };
   }
+
+  // --- Guía de la sección (2026-12-10, opción B del boceto) -----------------
+  // Arriba de cada página que es una función de una sección, un recuadro con
+  // TODAS las funciones de esa sección, qué hace cada una (`guide`, del
+  // backend: GUIDE_TEXTS) y un link para ir, con la actual marcada. "Ya lo
+  // entendí" la oculta en todas las secciones (por navegador, como "Ocultar"
+  // de los primeros pasos) y un botón "?" en la barra superior la vuelve a
+  // mostrar. Pedido del usuario: "mostrar a qué hace referencia cada opción, y
+  // dar un botón para ir a cada una", ocultable "una vez que ya esté
+  // familiarizado con la app".
+  const GUIDE_HIDDEN_KEY = "sectionGuideHidden";
+  let guideKey = null;
+
+  function guideHidden() {
+    try {
+      return localStorage.getItem(GUIDE_HIDDEN_KEY) === "1";
+    } catch {
+      return false;
+    }
+  }
+  function setGuideHidden(hidden) {
+    try {
+      if (hidden) localStorage.setItem(GUIDE_HIDDEN_KEY, "1");
+      else localStorage.removeItem(GUIDE_HIDDEN_KEY);
+    } catch {
+      /* sin almacenamiento: vale solo para esta página */
+    }
+  }
+
+  // La función de `links` que es esta página: exacta con ?/# (transportista
+  // de cada empresa, pestañas de Mi comercio), si no la de la misma página sin
+  // ?/# (tiendas.html?tienda=3 es "Mis tiendas"), y sin ?/# en la dirección la
+  // primera de la página (equipo.html abre su primera pestaña).
+  function currentLink(links) {
+    const page = here();
+    const full = page + location.search + location.hash;
+    const exact = links.find((link) => link.url === full);
+    if (exact) return exact;
+    const samePage = links.filter((link) => pageOf(link.url) === page);
+    const plain = samePage.find((link) => !/[?#]/.test(link.url));
+    if (plain) return plain;
+    return location.search || location.hash ? null : samePage[0] || null;
+  }
+
+  function guideSection() {
+    if (!items) return null;
+    for (const item of items) {
+      if (item.disabled || item.key === "admin") continue;
+      const links = item.links || [];
+      if (links.length < 2) continue;
+      const link = currentLink(links);
+      if (link) return { item, link };
+    }
+    return null;
+  }
+
+  function updateGuideButton(show) {
+    const account = document.querySelector("#appTopbar .topbar-account");
+    let button = document.getElementById("topbarGuideBtn");
+    if (!show || !account) {
+      if (button) button.remove();
+      return;
+    }
+    if (button) return;
+    button = document.createElement("button");
+    button.type = "button";
+    button.id = "topbarGuideBtn";
+    button.className = "topbar-guide-btn";
+    button.title = "Qué hay en esta sección";
+    button.setAttribute("aria-label", "Ver qué hay en esta sección");
+    button.appendChild(icon("question"));
+    button.addEventListener("click", () => {
+      setGuideHidden(false);
+      renderGuide();
+      const box = document.getElementById("sectionGuide");
+      if (box) {
+        box.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        box.querySelector("a, button")?.focus({ preventScroll: true });
+      }
+    });
+    account.prepend(button);
+  }
+
+  function renderGuide() {
+    const found = guideSection();
+    const hidden = guideHidden();
+    updateGuideButton(Boolean(found) && hidden);
+    const key = found
+      ? [found.item.key, found.link.url, hidden, found.item.links.map((link) => link.url).join(",")].join("|")
+      : "";
+    if (key === guideKey && (!found || hidden || document.getElementById("sectionGuide"))) return;
+    guideKey = key;
+    document.getElementById("sectionGuide")?.remove();
+    const main = document.querySelector("main");
+    if (!main || !found || hidden) return;
+
+    const { item, link: current } = found;
+    const box = document.createElement("section");
+    box.id = "sectionGuide";
+    box.className = "section-guide";
+    box.setAttribute("aria-label", `Qué hay en ${item.label}`);
+
+    const head = document.createElement("div");
+    head.className = "section-guide-head";
+    head.appendChild(icon("compass"));
+    const titles = document.createElement("div");
+    titles.className = "section-guide-titles";
+    const title = document.createElement("strong");
+    title.textContent = `En ${item.label} podés:`;
+    titles.appendChild(title);
+    if (item.description) {
+      const text = document.createElement("span");
+      text.textContent = item.description;
+      titles.appendChild(text);
+    }
+    const dismiss = document.createElement("button");
+    dismiss.type = "button";
+    dismiss.className = "section-guide-dismiss";
+    dismiss.title = "Ocultar esta guía en todas las secciones. La volvés a ver con el botón ? de arriba.";
+    dismiss.append(icon("check"), document.createTextNode("Ya lo entendí"));
+    dismiss.addEventListener("click", () => {
+      setGuideHidden(true);
+      renderGuide();
+      document.getElementById("topbarGuideBtn")?.focus();
+    });
+    head.append(titles, dismiss);
+
+    const list = document.createElement("ul");
+    list.className = "section-guide-list";
+    item.links.forEach((entry) => {
+      const li = document.createElement("li");
+      const anchor = document.createElement("a");
+      anchor.className = "section-guide-item";
+      anchor.href = entry.url;
+      const name = document.createElement("strong");
+      name.textContent = entry.label;
+      anchor.appendChild(name);
+      if (entry.guide || entry.hint) {
+        const what = document.createElement("span");
+        what.textContent = entry.guide || entry.hint;
+        anchor.appendChild(what);
+      }
+      const foot = document.createElement("em");
+      if (entry === current) {
+        anchor.classList.add("is-current");
+        anchor.setAttribute("aria-current", "page");
+        foot.textContent = "Estás acá";
+      } else {
+        foot.append(document.createTextNode("Ir"), icon("arrow-right"));
+      }
+      anchor.appendChild(foot);
+      li.appendChild(anchor);
+      list.appendChild(li);
+    });
+
+    box.append(head, list);
+    main.prepend(box);
+  }
+
+  // Las pestañas de Mi comercio y las anclas de Ayuda cambian el # sin
+  // recargar: la función actual de la guía cambia con ellas.
+  window.addEventListener("hashchange", () => {
+    guideKey = null;
+    renderGuide();
+  });
 
   // Lo llama topbar.js cada vez que dibuja la barra superior (con el usuario
   // fresco cuando la página lo trae).
