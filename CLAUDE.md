@@ -1985,6 +1985,9 @@ real account. Their Warehouse service (stock, order preparation) is another API,
   there is no free shipping. The cache stores the cost, not the final price. Tiendanube's own panel
   additional cost / free shipping per carrier option apply on top of ours. `register_carrier` now accepts a store with no table if a carrier
   quote is enabled (`has_checkout_prices`), and creates the `andreani` carrier option (see "Carrier options"). VTEX isn't covered (it quotes from published tables).
+- **Branches offered = only those that serve the public AND deliver** (`datosAdicionales.seHaceAtencionAlCliente` /
+  `entregaEnvios`, 2026-12-23): the real public list (1201) is mostly depots, 302 qualify. No HOP point appears in it: A
+  CONFIRMAR with Andreani how to get them.
 - **HOP points are just Andreani branches** (nomenclature `HOPxxxx`, "PUNTO ANDREANI HOP …"): a branch
   contract sends to `destino.sucursal.id`, and `branches/?cp=` marks them `is_hop`.
 - **Tracking** (`shipments.sync_shipment`): the worker calls `apps.carriers.tracking.sync_due_shipments`

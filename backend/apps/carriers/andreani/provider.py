@@ -103,6 +103,11 @@ class AndreaniProvider(CarrierProvider):
     def branches(self, account, postal_code, state=""):
         results = []
         for branch in AndreaniClient(account).branches(shipments.postal_code_digits(postal_code)):
+            # Andreani lista también depósitos y plantas, donde el comprador no
+            # puede retirar. Si no dice nada, se ofrece.
+            extra = branch.get("datosAdicionales") or {}
+            if extra.get("seHaceAtencionAlCliente") is False or extra.get("entregaEnvios") is False:
+                continue
             address = branch.get("direccion") or {}
             code = str(branch.get("codigo") or branch.get("nomenclatura") or "")
             name = str(branch.get("descripcion") or "")

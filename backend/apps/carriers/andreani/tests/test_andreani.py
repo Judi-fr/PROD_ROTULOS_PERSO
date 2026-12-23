@@ -308,6 +308,24 @@ class QuoteTests(AndreaniTestMixin, APITestCase):
 
 
 class BranchTests(AndreaniTestMixin, APITestCase):
+    def test_no_ofrece_sucursales_que_no_atienden_o_no_entregan(self):
+        user = make_user("sucursales@example.com")
+        self.make_account(new_business(user))
+        # Los cuatro casos que devolvió la API real para el CP 5000 (2026-12-23).
+        self.andreani.branches = [
+            {"id": number, "descripcion": name, "datosAdicionales": {"seHaceAtencionAlCliente": serves, "entregaEnvios": delivers}}
+            for number, name, serves, delivers in (
+                (10245, "CORDOBA - RECANALIZACION", False, True),
+                (20009, "CORDOBA", False, False),
+                (30008, "CORDOBA (AU9)", True, False),
+                (40476, "Córdoba", True, True),
+            )
+        ]
+
+        response = self.client.get(f"{API}/branches/", {"cp": "5000"}, **auth_headers_for(user))
+
+        self.assertEqual([branch["id"] for branch in response.json()["results"]], ["40476"])
+
     def test_sucursales_y_puntos_hop_por_codigo_postal(self):
         user = make_user("comercio@example.com")
         user_biz = new_business(user)
