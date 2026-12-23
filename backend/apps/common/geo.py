@@ -6,9 +6,9 @@ se contaban y se exportaban como tres. ``normalize_place`` deja el nombre oficia
 **solo cuando lo reconoce sin dudas**; lo que no reconoce queda como vino, porque
 un paquete no puede terminar en otro lado por una corrección nuestra.
 
-Los datos (``data/argentina.json``) los arma ``manage.py update_geo_data``. No
-trae todos los códigos postales con certeza: de CABA solo se sabe el rango
-(1000-1499). Por eso un código desconocido se avisa y no se rechaza; lo que se
+Los datos (``data/argentina.json``) los arma ``manage.py update_geo_data``. Los
+códigos postales salen de fuentes públicas, no de Correo Argentino: puede faltar
+alguno poco usado. Por eso un código desconocido se avisa y no se rechaza; lo que se
 rechaza es lo imposible (ver ``postal_code_error``).
 """
 

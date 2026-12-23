@@ -939,9 +939,11 @@ Actividad (`team.manage`; their scripts return early without it) and **Estadíst
   A missing province is never filled on save (a shipment without it must stop); `geo/check/` only proposes it in the form.
   Postal code: `postal_code_error` = impossible (format, outside 1000-9431, CPA letter of another province), refused by
   `AddressSerializer`; `postal_code_warning` = unknown code, another province or not the locality's: only asked by the
-  screen (`confirmPlace`), never refused, because the data isn't complete (CABA is just the range 1000-1499). **An
+  screen (`confirmPlace`), never refused, because the data isn't complete. **An
   incoming store order is never refused**: `address.issue` shows it on the order card.
-  Data: `manage.py update_geo_data` (Georef, GeoNames, Andreani's public branch list; credited in `terminos.html`), run by hand.
+  Data: `manage.py update_geo_data` (Georef, GeoNames, Andreani's public branch list; credited in `terminos.html`), run by hand (~1 min).
+  CABA's 390 codes are the ones companies really use in the Registro Nacional de Sociedades (`used_caba_codes`: many companies,
+  or a few on the same street; Andreani and OCA claim whole ranges, useless for this).
   API `geo/provinces|localities|streets|check/` (`geo_views.py`); streets are asked live to Georef (3 s timeout, cached,
   silent on failure) and are only a suggestion. Frontend: `attachPlaceFields`/`confirmPlace` in `utils.js`, used by
   `renderAddressFields` and `transportista.html` (origin).

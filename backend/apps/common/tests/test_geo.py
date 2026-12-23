@@ -4,6 +4,7 @@ from django.test import SimpleTestCase
 
 from apps.common import geo
 from apps.common.text import city_and_state
+from apps.orders.management.commands.update_geo_data import used_caba_codes
 
 
 def place(city, state="", postal_code="", **extra):
@@ -74,6 +75,27 @@ class PostalCodeTests(SimpleTestCase):
         self.assertIn("No encontramos", geo.postal_code_warning("3999"))
         self.assertIn("Ciudad Autónoma", geo.postal_code_warning("1425", "Mendoza"))
         self.assertIn("1900", geo.postal_code_warning("7600", "Buenos Aires", "La Plata"))
+
+    def test_caba_codes_are_known_one_by_one(self):
+        # 1107 Puerto Madero, 1349 una cuadra de Florida, 1425 Palermo.
+        for code in ("1001", "1107", "1349", "1425", "C1440ABC"):
+            self.assertEqual(geo.postal_code_warning(code, "CABA"), "", code)
+        for code in ("1000", "1299", "1411", "1450", "1499"):
+            self.assertIn("No encontramos", geo.postal_code_warning(code, "CABA"), code)
+
+    def test_a_typo_in_the_registry_is_not_a_code(self):
+        def company(cuit, code, street, legal_code="", legal_street=""):
+            return {
+                "cuit": cuit, "dom_fiscal_cp": code, "dom_fiscal_calle": street,
+                "dom_legal_cp": legal_code, "dom_legal_calle": legal_street,
+            }
+
+        rows = [company(f"a{n}", "1425", f"Calle {n}") for n in range(30)]  # muchas, de todo un barrio
+        rows += [company(f"b{n}", " 1349", "FLORIDA") for n in range(4)]  # pocas, de una cuadra
+        rows += [company(f"c{n}", "1411", f"Otra {n}") for n in range(4)]  # sueltas: errores
+        rows += [company("d", "1450", "Lima", "1450", "Lima")] * 5  # la misma sociedad, una fila por actividad
+        rows += [company(f"e{n}", "5000", "Colón") for n in range(40)]  # no es CABA
+        self.assertEqual(used_caba_codes(rows), {"1425", "1349"})
 
     def test_every_province_has_its_localities(self):
         for row in geo.provinces():

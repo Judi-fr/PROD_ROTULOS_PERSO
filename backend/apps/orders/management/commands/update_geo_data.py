@@ -10,11 +10,18 @@ usa el archivo guardado). Fuentes, todas públicas y sin clave:
 - GeoNames (geonames.org, CC BY 4.0): códigos postales con su localidad. No trae
   CABA.
 - Sucursales de Andreani: qué códigos postales atiende. Completa los que a
-  GeoNames le faltan, sin decir de qué localidad son.
+  GeoNames le faltan, sin decir de qué localidad son. Para CABA no sirve: dice
+  atender los 500 números del rango, existan o no.
+- Registro Nacional de Sociedades (datos.jus.gob.ar, CC BY 4.0): los códigos de
+  CABA que se usan de verdad, según el domicilio de 1,4 millones de sociedades.
+  Son 230 MB comprimidos: el comando tarda alrededor de un minuto.
 """
 
+import csv
 import io
 import json
+import re
+import tempfile
 import zipfile
 from collections import Counter, defaultdict
 
@@ -27,6 +34,18 @@ from apps.carriers.common import PROVINCES, province_code
 GEOREF = "https://apis.datos.gob.ar/georef/api"
 GEONAMES = "https://download.geonames.org/export/zip/AR.zip"
 ANDREANI = "https://apis.andreani.com/v2/sucursales"
+
+COMPANIES = (
+    "https://datos.jus.gob.ar/dataset/ee83de85-4305-4c53-9a9f-fd3d15e42c36/resource/"
+    "1c5fa113-2da8-4b0f-b842-68d9026bba66/download/registro-nacional-sociedades-2026-tercer-bimestre.zip"
+)
+
+# Un código de CABA existe si lo usan muchas sociedades o, si son pocas (los
+# 1300-1399 son de un edificio o una cuadra del centro), si varias comparten la
+# calle. Un error de tipeo aparece suelto y cada vez en una calle distinta.
+MANY_COMPANIES = 30
+FEW_COMPANIES = 4
+MIN_STREET_SHARE = 0.3
 
 # Rangos de códigos de 4 dígitos que existen; fuera de ellos, lo que diga
 # Andreani (9999, 1599) son comodines internos suyos.
@@ -51,7 +70,31 @@ def main_provinces(counter):
     return sorted(code for code, count in counter.items() if count / total >= MIN_PROVINCE_SHARE)
 
 
-def build(georef_departments, georef_localities, geonames_rows, andreani_codes):
+def used_caba_codes(rows):
+    """Los códigos de CABA que existen según ``rows``: filas del Registro
+    Nacional de Sociedades (una por actividad de cada sociedad, seguidas)."""
+    streets = defaultdict(Counter)
+    previous = None
+    for row in rows:
+        if row["cuit"] == previous:
+            continue
+        previous = row["cuit"]
+        found = set()
+        for kind in ("fiscal", "legal"):
+            code = (row[f"dom_{kind}_cp"] or "").strip()
+            if re.fullmatch(r"\d{4}", code) and int(code) in CABA_RANGE:
+                found.add((code, place_key(row[f"dom_{kind}_calle"] or "")))
+        for code, street in found:
+            streets[code][street] += 1
+    codes = set()
+    for code, counter in streets.items():
+        total, top = sum(counter.values()), counter.most_common(1)[0][1]
+        if total >= MANY_COMPANIES or (total >= FEW_COMPANIES and top / total >= MIN_STREET_SHARE):
+            codes.add(code)
+    return codes
+
+
+def build(georef_departments, georef_localities, geonames_rows, andreani_codes, caba_codes):
     departments = {row["id"]: row["nombre"] for row in georef_departments}
     by_province = defaultdict(set)
     codes = {}
@@ -85,7 +128,7 @@ def build(georef_departments, georef_localities, geonames_rows, andreani_codes):
         prefixes[postal_code[:2]][code] += 1
         codes_of_place[(code, place_key(place.split("(")[0]))].add(postal_code)
 
-    postal_codes = {str(number): CABA for number in CABA_RANGE}
+    postal_codes = {code: CABA for code in caba_codes}
     for postal_code, counter in provinces_of.items():
         postal_codes[postal_code] = "".join(main_provinces(counter))
     for postal_code in andreani_codes:
@@ -128,7 +171,17 @@ class Command(BaseCommand):
         branches = get(ANDREANI).json()
         andreani = {str(code) for branch in branches for code in branch.get("codigosPostalesAtendidos") or []}
 
-        data = build(departments.json()["departamentos"], localities.json()["localidades"], rows, andreani)
+        with tempfile.TemporaryFile() as download:
+            with requests.get(COMPANIES, stream=True, timeout=60) as response:
+                response.raise_for_status()
+                for chunk in response.iter_content(1024 * 1024):
+                    download.write(chunk)
+            with zipfile.ZipFile(download) as archive, archive.open(max(archive.namelist())) as companies:
+                caba = used_caba_codes(
+                    csv.DictReader(io.TextIOWrapper(companies, encoding="utf-8-sig", errors="replace", newline=""))
+                )
+
+        data = build(departments.json()["departamentos"], localities.json()["localidades"], rows, andreani, caba)
         DATA_FILE.parent.mkdir(exist_ok=True)
         DATA_FILE.write_text(
             json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("]],", "]],\n") + "\n",
