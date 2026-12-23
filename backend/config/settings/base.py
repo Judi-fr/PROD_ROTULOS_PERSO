@@ -212,6 +212,8 @@ REST_FRAMEWORK = {
         "label_import_daily": env("IMPORTACION_DAILY_THROTTLE_RATE", default="100/day"),
         # "Completar desde una foto" en Nuevo pedido (orders/photo_views.py):
         # también llama a Claude, con sus propios topes.
+        # Sugerencias de calles mientras se escribe (se le preguntan a Georef).
+        "geo_streets": env("GEO_STREETS_THROTTLE_RATE", default="120/min"),
         "order_photo": env("ORDER_PHOTO_THROTTLE_RATE", default="20/min"),
         "order_photo_daily": env("ORDER_PHOTO_DAILY_THROTTLE_RATE", default="100/day"),
         # Correos (ver auth_views): el cupo diario del SMTP es compartido; si
@@ -794,3 +796,8 @@ MFA_RECOVERY_CODES = env.int("MFA_RECOVERY_CODES", default=10)
 AUTH_DEVICE_COOKIE_DAYS = env.int("AUTH_DEVICE_COOKIE_DAYS", default=365)
 # Cambio de email (security_views.ChangeEmailView): vida del enlace al email nuevo.
 EMAIL_CHANGE_HOURS = env.int("EMAIL_CHANGE_HOURS", default=24)
+
+# Georef, el servicio público de direcciones del Estado: solo para sugerir calles
+# (apps.orders.geo_views). Si tarda más que esto, no hay sugerencias.
+GEOREF_API_BASE = env("GEOREF_API_BASE", default="https://apis.datos.gob.ar/georef/api")
+GEOREF_TIMEOUT_SECONDS = env.float("GEOREF_TIMEOUT_SECONDS", default=3.0)

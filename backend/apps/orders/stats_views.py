@@ -14,7 +14,7 @@ sincronizado de la tienda puede saltar directo a entregado), igual que la
 semana del panel (``summary_views.SHIPPED``).
 """
 
-from collections import Counter, defaultdict
+from collections import defaultdict
 from datetime import timedelta
 from decimal import Decimal
 from statistics import median
@@ -28,11 +28,10 @@ from rest_framework.views import APIView
 
 from apps.accounts.permissions_map import user_has_permission
 from apps.accounts.teams import data_owner, order_scope_q
-from apps.carriers.common import province_code, province_name
 from apps.carriers.models import CarrierShipment
-from apps.common.text import fold
 
 from .models import Order
+from .places import place_counts
 from .summary_views import PENDING, SHIPPED, SHIPMENT_PROBLEMS
 
 PERIODS = (7, 30, 90)
@@ -139,37 +138,10 @@ def carrier_stats(orders):
 
 def buyer_stats(orders):
     """Dónde están los compradores de los pedidos del período (sin los
-    cancelados): las provincias y ciudades con más pedidos. Se juntan sin
-    distinguir mayúsculas, espacios ni tildes ("CABA" y "caba "), y una
-    provincia reconocida se junta con todas sus formas ("CABA", "Capital
-    Federal", "Ciudad Autónoma de Buenos Aires") y sale con su nombre. Lo
-    mismo una ciudad que se llama como su provincia (Córdoba en Córdoba)."""
+    cancelados): las provincias y ciudades con más pedidos (ver
+    ``place_counts``)."""
     rows = list(
         orders.exclude(status=Order.Status.CANCELLED).values_list("address__city", "address__state")
     )
-    states = Counter()
-    state_names = {}
-    cities = Counter()
-    city_names = {}
-    for city, state in rows:
-        city, state = (city or "").strip(), (state or "").strip()
-        state_code = province_code(state)
-        state_key = state_code or fold(state)
-        if state:
-            states[state_key] += 1
-            state_names.setdefault(state_key, province_name(state_code) or state)
-        if city:
-            # "Capital" en Córdoba no es CABA: solo cuenta si coincide con la provincia.
-            city_code = province_code(city)
-            same_as_state = bool(city_code) and city_code == state_code
-            key = (city_code if same_as_state else fold(city), state_key)
-            cities[key] += 1
-            city_names.setdefault(key, (province_name(city_code) if same_as_state else city, state))
-    return {
-        "total": len(rows),
-        "states": [{"name": state_names[key], "count": count} for key, count in states.most_common(TOP_PLACES)],
-        "cities": [
-            {"name": city_names[key][0], "state": city_names[key][1], "count": count}
-            for key, count in cities.most_common(TOP_PLACES)
-        ],
-    }
+    states, cities = place_counts(rows)
+    return {"total": len(rows), "states": states[:TOP_PLACES], "cities": cities[:TOP_PLACES]}

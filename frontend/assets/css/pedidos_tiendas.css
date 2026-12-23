@@ -1004,3 +1004,14 @@
     width: 100%;
   }
 }
+
+/* Un pedido que no salió con algo para revisar en su dirección. */
+.order-address-issue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 0;
+  color: var(--warning-500);
+  font-size: var(--text-sm);
+}

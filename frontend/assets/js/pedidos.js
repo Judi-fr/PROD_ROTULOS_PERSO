@@ -144,7 +144,10 @@ async function loadAddresses() {
 // terceros (productos, direcciones del comprador): todo valor que va a
 // innerHTML se escapa. escapeHtml sale de assets/js/utils.js.
 
+let shownOrders = [];
+
 function renderOrderList(orders) {
+  shownOrders = orders;
   const container = document.getElementById("orderList");
   if (!container) return;
 
@@ -257,6 +260,10 @@ function orderItem(order) {
   if (order.public_tracking_url) {
     more.push(`<button type="button" class="order-more-item" data-copy-tracking="${escapeHtml(order.public_tracking_url)}"><i class="ph ph-link" aria-hidden="true"></i>Copiar link de seguimiento</button>`);
   }
+  const canFixAddress = order.is_cancellable && order.address && sessionHasPermission("addresses.manage");
+  if (canFixAddress) {
+    more.push(`<button type="button" class="order-more-item" data-fix-address="${escapeHtml(order.id)}"><i class="ph ph-map-pin" aria-hidden="true"></i>Corregir dirección</button>`);
+  }
   if (order.is_cancellable) {
     // Un pedido de Tiendanube se cancela también allá (store_receives_cancel):
     // el diálogo lo avisa con el nombre de la tienda.
@@ -283,6 +290,7 @@ function orderItem(order) {
       </div>
       <span class="status-badge ${escapeHtml(statusKey)}"><span class="dot"></span>${escapeHtml(statusLabel)}</span>
     </div>
+    ${order.is_cancellable && order.address?.issue ? `<p class="order-address-issue"><i class="ph ph-warning" aria-hidden="true"></i><span>${escapeHtml(order.address.issue)}</span>${canFixAddress ? `<button type="button" class="btn btn-outline btn-small" data-fix-address="${escapeHtml(order.id)}">Corregir dirección</button>` : ""}</p>` : ""}
     <div class="order-item-bottom">
       ${order.labels_printed_at ? `<span class="order-printed" title="Primera vez que salió su rótulo"><i class="ph ph-printer" aria-hidden="true"></i>Rótulo impreso ${escapeHtml(formatDate(order.labels_printed_at))}</span>` : ""}
       ${events.length > 1 ? `<details class="order-history"><summary>Historial (${events.length})</summary><ol>${timeline}</ol></details>` : ""}
@@ -451,6 +459,7 @@ async function orderAddressId() {
   const payload = readAddressFields("newAddr");
   const missing = missingAddressFields(payload);
   if (missing) throw new Error(missing);
+  if (!(await confirmPlace(payload))) return null;
   const response = await apiFetch(ADDRESSES_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -471,6 +480,7 @@ async function createOrder() {
 
   try {
     const addressId = await orderAddressId();
+    if (!addressId) return; // volvió a corregir la dirección
     const response = await apiFetch(ORDERS_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -535,11 +545,16 @@ document.addEventListener("click", (e) => {
   if (cancelBtn) {
     cancelOrder(cancelBtn.dataset.cancelOrder, cancelBtn.dataset.cancelStore || "");
   }
+  const fixBtn = e.target.closest("[data-fix-address]");
+  if (fixBtn) {
+    const order = shownOrders.find((item) => String(item.id) === fixBtn.dataset.fixAddress);
+    if (order) window.OrderAddress.open(order, { onSaved: loadOrders });
+  }
   const copyBtn = e.target.closest("[data-copy-tracking]");
   if (copyBtn) copyTrackingLink(copyBtn.dataset.copyTracking);
   // Un menú "⋯" abierto se cierra al tocar cualquier otra cosa (o su opción).
   document.querySelectorAll(".order-more[open]").forEach((menu) => {
-    if (cancelBtn || copyBtn || !menu.contains(e.target)) menu.open = false;
+    if (cancelBtn || copyBtn || fixBtn || !menu.contains(e.target)) menu.open = false;
   });
 });
 

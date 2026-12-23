@@ -130,3 +130,20 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Aviso bajo un campo de lugar (attachPlaceFields, utils.js): el nombre corregido,
+   un código postal que no existe. */
+.place-hint {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
+.place-hint.error {
+  color: var(--danger-500);
+}
+
+.place-hint.warning {
+  color: var(--warning-500);
+}

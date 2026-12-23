@@ -39,9 +39,10 @@ from apps.accounts.teams import (
 
 from .ingestion import TARGET_FIELDS, create_order_from_data, validate_mapped_row
 from .models import Address, Order
+from .places import place_counts
 from .scan import find_orders
 from .serializers import AddressSerializer, AdminOrderSerializer, OrderSerializer, OrderShipSerializer
-from .shipping import apply_cancel, apply_shipping
+from .shipping import apply_cancel, apply_shipping, correct_address
 
 User = get_user_model()
 
@@ -168,6 +169,8 @@ class OrderViewSet(
         elif self.action == "ship":
             # Despachar: acceso propio desde los comercios con equipo.
             permission = "orders.dispatch"
+        elif self.action == "address":
+            permission = "addresses.manage"
         else:
             permission = "orders.view"
         return [IsAuthenticated(), HasRolePermission(permission)]
@@ -203,6 +206,27 @@ class OrderViewSet(
             )
         apply_cancel(request, order)
         return Response(self.get_serializer(order).data)
+
+    @action(detail=True, methods=["patch"])
+    def address(self, request, pk=None):
+        """PATCH /api/v1/orders/<id>/address/ — corregir a dónde va un pedido que
+        todavía no salió (un código postal que no existe, una calle mal escrita).
+        No cambia la dirección en la tienda, y la tienda no pisa la corrección."""
+        order = self.get_object()
+        if not order.is_cancellable:
+            return Response(
+                {"detail": "Este pedido ya salió: su dirección no se puede cambiar."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if order.carrier_shipments.exclude(status="cancelled").exists():
+            return Response(
+                {"detail": "Este pedido ya tiene un envío creado con esa dirección: cancelá el envío y después corregila."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        serializer = AddressSerializer(order.address, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        correct_address(request, order, serializer.validated_data)
+        return Response(self.get_serializer(self.get_queryset().get(pk=order.pk)).data)
 
     @action(detail=False, methods=["get"])
     def scan(self, request):
@@ -467,15 +491,20 @@ class OrderMetricsView(APIView):
             ),
         }
 
+        # Agrupados por lugar y no por cómo se escribió (ver ``place_counts``).
+        places = list(base_qs.values_list("address__city", "address__state"))
+        states, cities = place_counts(places)
+        without_city = sum(1 for city, _ in places if not (city or "").strip())
+        without_state = sum(1 for _, state in places if not (state or "").strip())
+        by_city = [{"city": row["name"], "count": row["count"]} for row in cities]
+        by_state = [{"state": row["name"], "count": row["count"]} for row in states]
+        if without_city:
+            by_city.append({"city": "Sin especificar", "count": without_city})
+        if without_state:
+            by_state.append({"state": "Sin especificar", "count": without_state})
         orders_by_location = {
-            "by_city": [
-                {"city": row["address__city"] or "Sin especificar", "count": row["count"]}
-                for row in base_qs.values("address__city").annotate(count=Count("id")).order_by("-count")
-            ],
-            "by_state": [
-                {"state": row["address__state"] or "Sin especificar", "count": row["count"]}
-                for row in base_qs.values("address__state").annotate(count=Count("id")).order_by("-count")
-            ],
+            "by_city": sorted(by_city, key=lambda row: -row["count"]),
+            "by_state": sorted(by_state, key=lambda row: -row["count"]),
         }
 
         return Response({

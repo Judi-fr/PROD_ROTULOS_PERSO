@@ -14,6 +14,8 @@ from __future__ import annotations
 from django.conf import settings
 from django.db import models
 
+from apps.common import geo
+
 
 class Address(models.Model):
     """Dirección de envío guardada por un usuario para sus pedidos.
@@ -46,12 +48,18 @@ class Address(models.Model):
     number = models.CharField(max_length=20, blank=True, default="")
     city = models.CharField(max_length=100)
     state = models.CharField(max_length=100, blank=True, default="")
+    # Comuna (CABA), partido (Buenos Aires) o departamento: lo completa solo
+    # ``save`` cuando reconoce la localidad (ver apps.common.geo).
+    department = models.CharField(max_length=100, blank=True, default="")
     postal_code = models.CharField(max_length=20, blank=True, default="")
     country = models.CharField(max_length=100, default="Argentina")
     # Ej: "timbre azul", "portón negro" — ayuda al repartidor a encontrar el lugar.
     reference = models.CharField(max_length=255, blank=True, default="")
     is_default = models.BooleanField(default=False)
     origin = models.CharField(max_length=20, choices=Origin.choices, default=Origin.OWN)
+    # El comerciante la corrigió desde Mis pedidos: lo que vuelva a mandar la
+    # tienda no la pisa (ver ingestion.upsert_store_order).
+    corrected = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -63,7 +71,23 @@ class Address(models.Model):
     def __str__(self):
         return f"{self.label or self.street} ({self.user.email})"
 
+    def normalize(self):
+        """Provincia, localidad y comuna/partido con su nombre oficial, vengan de
+        donde vengan (formulario, tienda, planilla, API): si no, "mar del plata"
+        y "Mar del Plata" se cuentan y se exportan como dos lugares."""
+        place = geo.normalize_place(
+            city=self.city, state=self.state, postal_code=self.postal_code,
+            country=self.country, department=self.department,
+        )
+        for field, value in place.items():
+            setattr(self, field, value)
+        if geo.is_argentina(self.country) and not geo.postal_code_error(self.postal_code):
+            self.postal_code = geo.clean_postal_code(self.postal_code)
+
     def save(self, *args, **kwargs):
+        # Un guardado parcial (anonimizar) toca solo lo que pidió.
+        if kwargs.get("update_fields") is None:
+            self.normalize()
         super().save(*args, **kwargs)
         # Solo puede haber UNA dirección predeterminada por usuario: al marcar
         # esta como default, se desmarcan todas las demás del mismo usuario.

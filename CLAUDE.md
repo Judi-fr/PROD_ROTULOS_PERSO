@@ -930,6 +930,25 @@ Actividad (`team.manage`; their scripts return early without it) and **Estadíst
   form's keys (piso/depto goes into `reference`) + `description`. **Creates nothing and stores no photo**: the dialog
   fills "Dirección nueva" for the person to review and "Crear pedido" works as always. Listed in `privacidad.html`.
   Tests (Claude mocked): `apps/orders/tests/test_order_from_photo.py`.
+- **Official place names and postal codes (2026-12-23, `apps/common/geo.py` + `apps/common/data/argentina.json`)**:
+  "mar del plata" and "Mar del plata" counted as two places in Reportes and the export. `Address.save()` calls
+  `normalize()` for every path (form, store, spreadsheet, API): province, locality/barrio, `department` (comuna, partido
+  or departamento) and country get their official name **only when recognized without doubt**; the rest stays as
+  written. The whole Capital is city "CABA" (`city_and_state`/`addressSummary` don't repeat it). A partial save
+  (`update_fields`, the privacy redaction) isn't touched. Migration `orders/0009` did the saved ones.
+  A missing province is never filled on save (a shipment without it must stop); `geo/check/` only proposes it in the form.
+  Postal code: `postal_code_error` = impossible (format, outside 1000-9431, CPA letter of another province), refused by
+  `AddressSerializer`; `postal_code_warning` = unknown code, another province or not the locality's: only asked by the
+  screen (`confirmPlace`), never refused, because the data isn't complete (CABA is just the range 1000-1499). **An
+  incoming store order is never refused**: `address.issue` shows it on the order card.
+  Data: `manage.py update_geo_data` (Georef, GeoNames, Andreani's public branch list; credited in `terminos.html`), run by hand.
+  API `geo/provinces|localities|streets|check/` (`geo_views.py`); streets are asked live to Georef (3 s timeout, cached,
+  silent on failure) and are only a suggestion. Frontend: `attachPlaceFields`/`confirmPlace` in `utils.js`, used by
+  `renderAddressFields` and `transportista.html` (origin).
+  `PATCH /orders/<id>/address/` ("Corregir dirección", `pedidos/direccion.js`, `addresses.manage`): only before it ships and
+  without a live carrier shipment; an address shared with other orders or from the address book is copied first;
+  `Address.corrected` keeps the store's next sync from undoing it; the audit names the fields, never the values.
+  `places.place_counts` groups Reportes and Estadísticas. Tests: `test_address_places.py`, `common/tests/test_geo.py`, e2e `direcciones.spec.js`.
 - **Sample orders (2026-11-02)**: `Order.is_sample` (migration `orders/0006`). `GET/POST/DELETE /orders/sample/`
   (`sample_views.SampleOrdersView`; GET `orders.view`, writes `orders.create_manual`): POST creates 4 invented
   buyers' orders in the current business (idempotent: 200 if there are already), DELETE removes them and their

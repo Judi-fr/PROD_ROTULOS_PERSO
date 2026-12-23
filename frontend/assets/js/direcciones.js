@@ -84,6 +84,7 @@ async function saveAddress() {
   button.textContent = "Guardando...";
 
   try {
+    if (!(await confirmPlace(payload))) return;
     const response = await apiFetch(editing ? `${ADDRESSES_URL}${editing}/` : ADDRESSES_URL, {
       method: editing ? "PATCH" : "POST",
       headers: { "Content-Type": "application/json" },

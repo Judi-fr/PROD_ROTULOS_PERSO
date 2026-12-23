@@ -163,37 +163,66 @@ function localDateValue(days = 0) {
 function addressSummary(address) {
   if (!address) return "";
   const street = [address.street, address.number].filter(Boolean).join(" ");
-  const city = [address.city, address.state].filter(Boolean).join(", ");
+  // La Capital entera no se repite: "CABA, Ciudad Autónoma de Buenos Aires".
+  const whole = address.city === "CABA" && address.state === "Ciudad Autónoma de Buenos Aires";
+  const city = (whole ? [address.state] : [address.city, address.state]).filter(Boolean).join(", ");
   return [street, city].filter(Boolean).join(" — ");
 }
 
-// Campos de una dirección de envío, iguales en Mis direcciones y en el
-// diálogo "Nuevo pedido" (que la puede crear sin salir). Cada input tiene id
-// ``<prefix><Campo>``. El nombre de quien recibe es obligatorio: sin él el
-// rótulo salía dirigido al propio comercio.
+// Campos de una dirección de envío, iguales en Mis direcciones, en "Nuevo
+// pedido" (que la puede crear sin salir) y en "Corregir dirección". Cada control
+// tiene id ``<prefix><Campo>``. El nombre de quien recibe es obligatorio: sin él
+// el rótulo salía dirigido al propio comercio.
 const ADDRESS_FIELDS = [
   ["Recipient", "recipient_name", "Nombre de quien recibe", "Mariela Quiroga", true],
   ["Label", "label", "Para reconocerla (opcional)", "Clienta de Mar del Plata", false],
+  ["Country", "country", "País", "", true],
+  ["State", "state", "Provincia", "", false],
+  ["City", "city", "Localidad o barrio", "Mar del Plata", true],
+  ["Department", "department", "Comuna o partido", "", false],
   ["Street", "street", "Calle", "Bolívar", true],
   ["Number", "number", "Número", "1187", false],
-  ["City", "city", "Ciudad", "Mar del Plata", true],
   ["PostalCode", "postal_code", "Código postal", "7600", true],
-  ["State", "state", "Provincia", "Buenos Aires", false],
   ["Reference", "reference", "Referencia (opcional)", "Timbre azul, portón negro", false],
 ];
+const ADDRESS_SELECTS = ["country", "state", "department"];
+const ADDRESS_COUNTRIES = [
+  "Argentina", "Bolivia", "Brasil", "Chile", "Colombia", "Ecuador", "España", "Estados Unidos",
+  "México", "Paraguay", "Perú", "Uruguay", "Venezuela",
+];
+// El control de lugares de cada formulario ya dibujado, por prefijo.
+const addressPlaces = {};
 
 function renderAddressFields(container, prefix) {
-  const field = ([suffix, , label, placeholder, required]) => `
+  const field = ([suffix, key, label, placeholder, required]) => {
+    const id = `${prefix}${suffix}`;
+    const control = ADDRESS_SELECTS.includes(key)
+      ? `<select id="${id}"></select>`
+      : `<input type="text" id="${id}" placeholder="${escapeHtml(placeholder)}" autocomplete="off"${required ? " required" : ""} />`;
+    // Fuera de Argentina no hay lista de provincias: se escribe.
+    const free = key === "state" ? `<input type="text" id="${id}Text" aria-label="Provincia o estado" hidden />` : "";
+    return `
     <div class="field">
-      <label for="${prefix}${suffix}">${escapeHtml(label)}</label>
-      <input type="text" id="${prefix}${suffix}" placeholder="${escapeHtml(placeholder)}"${required ? " required" : ""} />
+      <label for="${id}">${escapeHtml(label)}</label>
+      ${control}${free}
+      <p class="place-hint" id="${id}Hint" aria-live="polite" hidden></p>
     </div>`;
+  };
   const rows = [];
-  // De a dos por fila (son ocho).
   for (let i = 0; i < ADDRESS_FIELDS.length; i += 2) {
     rows.push(`<div class="field-row">${field(ADDRESS_FIELDS[i])}${field(ADDRESS_FIELDS[i + 1])}</div>`);
   }
   container.innerHTML = rows.join("");
+  document.getElementById(`${prefix}Country`).replaceChildren(...ADDRESS_COUNTRIES.map((name) => new Option(name, name)));
+  addressPlaces[prefix] = attachPlaceFields({
+    country: `${prefix}Country`,
+    state: `${prefix}State`,
+    stateText: `${prefix}StateText`,
+    city: `${prefix}City`,
+    department: `${prefix}Department`,
+    street: `${prefix}Street`,
+    postal_code: `${prefix}PostalCode`,
+  });
 }
 
 function readAddressFields(prefix) {
@@ -201,14 +230,15 @@ function readAddressFields(prefix) {
   ADDRESS_FIELDS.forEach(([suffix, key]) => {
     payload[key] = (document.getElementById(prefix + suffix)?.value || "").trim();
   });
-  return payload;
+  return { ...payload, ...addressPlaces[prefix]?.read() };
 }
 
 function fillAddressFields(prefix, address) {
   ADDRESS_FIELDS.forEach(([suffix, key]) => {
     const input = document.getElementById(prefix + suffix);
-    if (input) input.value = (address && address[key]) || "";
+    if (input && !ADDRESS_SELECTS.includes(key)) input.value = (address && address[key]) || "";
   });
+  addressPlaces[prefix]?.fill(address || {});
 }
 
 // Qué falta para que la dirección sirva en un rótulo ("" si nada).
@@ -217,6 +247,250 @@ function missingAddressFields(payload) {
     ([, , label]) => label.toLowerCase()
   );
   return missing.length ? `Completá: ${missing.join(", ")}.` : "";
+}
+
+// ---------------------------------------------------------------------------
+// Provincia, localidad, comuna, calle y código postal con opciones oficiales
+// (backend: apps/common/geo.py, /api/v1/geo/). Quien decide qué nombre queda y
+// qué código postal sirve es el backend; acá solo se muestra.
+// ---------------------------------------------------------------------------
+const geoCache = new Map();
+
+function geoGet(path) {
+  if (!geoCache.has(path)) {
+    const request = window.Auth.apiFetch(`${window.APP_CONFIG.API_BASE}/geo/${path}`).then((response) => {
+      if (!response.ok) throw new Error(`Error HTTP: ${response.status}`);
+      return response.json();
+    });
+    // Un error no queda guardado: el próximo intento vuelve a pedirlo.
+    request.catch(() => geoCache.delete(path));
+    geoCache.set(path, request);
+  }
+  return geoCache.get(path);
+}
+
+async function geoCheck(place) {
+  const response = await window.Auth.apiFetch(`${window.APP_CONFIG.API_BASE}/geo/check/`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(place),
+  });
+  if (!response.ok) throw new Error(`Error HTTP: ${response.status}`);
+  return response.json();
+}
+
+// Deja un <select> en ``value``, agregándolo si no estaba entre las opciones
+// (una dirección vieja, o la lista que todavía no llegó).
+function setSelectValue(select, value) {
+  if (value && ![...select.options].some((option) => option.value === value)) select.add(new Option(value, value));
+  select.value = value || "";
+}
+
+// Le da opciones y control a los campos de lugar de un formulario. ``ids``: los
+// de ``state``, ``city`` y ``postal_code``, y si existen ``country``,
+// ``stateText``, ``department`` y ``street``. El aviso de cada campo va en el
+// elemento ``<id>Hint``.
+function attachPlaceFields(ids) {
+  const node = (key) => (ids[key] ? document.getElementById(ids[key]) : null);
+  const { state, stateText, city, department, street, country } = Object.fromEntries(
+    ["state", "stateText", "city", "department", "street", "country"].map((key) => [key, node(key)])
+  );
+  const postalCode = node("postal_code");
+  let localities = [];
+  let round = 0;
+  // El código que completamos nosotros se puede volver a cambiar solo.
+  let suggestedCode = "";
+
+  const listFor = (input) => {
+    const list = document.createElement("datalist");
+    list.id = `${input.id}List`;
+    input.after(list);
+    input.setAttribute("list", list.id);
+    return list;
+  };
+  const cityList = listFor(city);
+  const streetList = street ? listFor(street) : null;
+
+  const isArgentina = () => !country || country.value === "Argentina";
+  const hint = (input, text, tone = "") => {
+    const el = input && document.getElementById(`${input.id}Hint`);
+    if (!el) return;
+    el.textContent = text;
+    el.className = `place-hint ${tone}`.trim();
+    el.hidden = !text;
+  };
+  const read = () => {
+    const place = { state: (isArgentina() || !stateText ? state.value : stateText.value).trim(), city: city.value.trim() };
+    place.postal_code = postalCode.value.trim();
+    if (country) place.country = country.value;
+    if (department) place.department = isArgentina() ? department.value : "";
+    return place;
+  };
+
+  const drawDepartments = (selected) => {
+    if (!department) return;
+    const key = normalizeSearch(city.value.trim());
+    const here = localities.filter((row) => normalizeSearch(row.name) === key).map((row) => row.department);
+    const options = [...new Set(here.length ? here : localities.map((row) => row.department))].sort((a, b) => a.localeCompare(b, "es", { numeric: true }));
+    const empty = here.length > 1 && options.length > 1 ? "Elegí cuál…" : "—";
+    department.replaceChildren(new Option(empty, ""), ...options.map((name) => new Option(name, name)));
+    setSelectValue(department, selected);
+  };
+
+  const loadLocalities = async () => {
+    const wanted = isArgentina() ? state.value : "";
+    let rows = [];
+    if (wanted) {
+      try {
+        rows = (await geoGet(`localities/?state=${encodeURIComponent(wanted)}`)).localities;
+      } catch (err) {
+        if (err.isSessionExpired) return;
+      }
+    }
+    if ((isArgentina() ? state.value : "") !== wanted) return;
+    localities = rows;
+    cityList.replaceChildren(
+      ...rows.map((row) => {
+        const option = new Option(row.department, row.name);
+        option.label = row.department;
+        return option;
+      })
+    );
+  };
+
+  const suggestPostalCode = () => {
+    if (postalCode.value.trim() && postalCode.value.trim() !== suggestedCode) return;
+    const key = normalizeSearch(city.value.trim());
+    const codes = [...new Set(localities.filter((row) => normalizeSearch(row.name) === key).flatMap((row) => row.postal_codes))];
+    suggestedCode = codes.length === 1 ? codes[0] : "";
+    postalCode.value = suggestedCode;
+  };
+
+  // Le pregunta al backend cómo se llama ese lugar y si el código postal sirve.
+  const resolve = async ({ suggest = false } = {}) => {
+    const current = ++round;
+    if (!isArgentina()) {
+      [state, city, postalCode].forEach((input) => hint(input, ""));
+      return;
+    }
+    await loadLocalities();
+    if (suggest) suggestPostalCode();
+    const sent = read();
+    if (!sent.city && !sent.postal_code) {
+      drawDepartments("");
+      [state, city, postalCode].forEach((input) => hint(input, ""));
+      return;
+    }
+    let result;
+    try {
+      result = await geoCheck(sent);
+    } catch (err) {
+      return; // sin el control se puede seguir escribiendo
+    }
+    // Mientras tanto siguió escribiendo: manda la próxima vuelta.
+    if (current !== round || JSON.stringify(read()) !== JSON.stringify(sent)) return;
+    const { address, errors, warnings } = result;
+    if (address.state !== sent.state) {
+      setSelectValue(state, address.state);
+      await loadLocalities();
+      if (current !== round) return;
+      if (suggest) suggestPostalCode();
+    }
+    if (sent.city && address.city !== sent.city) city.value = address.city;
+    drawDepartments(address.department);
+    hint(state, errors.state || "", "error");
+    hint(city, sent.city && address.city !== sent.city ? `Lo dejamos como «${address.city}».` : "");
+    const problem = errors.postal_code || warnings.join(" ");
+    if (problem) hint(postalCode, problem, errors.postal_code ? "error" : "warning");
+    else if (suggestedCode && postalCode.value === suggestedCode) {
+      hint(postalCode, `Es el de ${address.city}. Si es otro, cambialo.`);
+    } else hint(postalCode, "");
+  };
+
+  const syncCountry = () => {
+    const local = isArgentina();
+    state.hidden = !local;
+    if (stateText) stateText.hidden = local;
+    const box = department?.closest(".field");
+    if (box) box.hidden = !local;
+    if (!local) {
+      localities = [];
+      cityList.replaceChildren();
+      streetList?.replaceChildren();
+    }
+  };
+
+  let streetTimer = null;
+  const suggestStreets = async () => {
+    const query = street.value.trim();
+    if (!isArgentina() || !state.value || query.length < 3) return;
+    const params = new URLSearchParams({ state: state.value, department: department?.value || "", q: query });
+    try {
+      const { streets } = await geoGet(`streets/?${params}`);
+      if (street.value.trim() === query) streetList.replaceChildren(...streets.map((name) => new Option(name, name)));
+    } catch (err) {
+      // Las calles son solo una ayuda: sin ellas se escribe igual.
+    }
+  };
+
+  state.replaceChildren(new Option("Elegí la provincia", ""));
+  geoGet("provinces/")
+    .then(({ provinces }) => {
+      const value = state.value;
+      state.replaceChildren(new Option("Elegí la provincia", ""), ...provinces.map((row) => new Option(row.name, row.name)));
+      setSelectValue(state, value);
+    })
+    .catch(() => {});
+  if (department) department.replaceChildren(new Option("—", ""));
+
+  country?.addEventListener("change", () => {
+    syncCountry();
+    resolve();
+  });
+  state.addEventListener("change", () => resolve({ suggest: true }));
+  city.addEventListener("change", () => resolve({ suggest: true }));
+  postalCode.addEventListener("change", () => resolve());
+  street?.addEventListener("input", () => {
+    clearTimeout(streetTimer);
+    streetTimer = setTimeout(suggestStreets, 300);
+  });
+
+  return {
+    read,
+    resolve,
+    fill(address) {
+      suggestedCode = "";
+      if (country) setSelectValue(country, address.country || "Argentina");
+      if (stateText) stateText.value = address.state || "";
+      setSelectValue(state, isArgentina() ? address.state : "");
+      if (department) setSelectValue(department, address.department);
+      city.value = address.city || "";
+      postalCode.value = address.postal_code || "";
+      syncCountry();
+      resolve();
+    },
+  };
+}
+
+// Antes de guardar: ``true`` si se puede. Un error se tira (``throw``) para
+// mostrarlo en el formulario; lo dudoso (un código postal que no figura, uno de
+// otra provincia) se pregunta. Si el control no responde no frena a nadie: el
+// backend igual rechaza lo imposible.
+async function confirmPlace(place) {
+  let result;
+  try {
+    result = await geoCheck(place);
+  } catch (err) {
+    if (err.isSessionExpired) throw err;
+    return true;
+  }
+  const errors = Object.values(result.errors);
+  if (errors.length) throw new Error(errors.join(" "));
+  if (!result.warnings.length) return true;
+  return appConfirm(`¿Guardar igual? ${result.warnings.join(" ")} Con un dato equivocado el paquete puede volver.`, {
+    confirmLabel: "Guardar igual",
+    cancelLabel: "Corregir",
+  });
 }
 
 // Mensaje debajo de un formulario (id del elemento), verde si ``ok``.

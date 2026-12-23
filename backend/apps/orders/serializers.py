@@ -4,6 +4,7 @@ from rest_framework import serializers
 
 from apps.accounts.teams import contact_email as owner_contact_email
 from apps.accounts.teams import data_owner
+from apps.common import geo
 from apps.integrations.providers import get_provider
 
 from .models import Address, ImportMapping, Order, OrderImport, OrderStatusEvent
@@ -21,6 +22,7 @@ class AddressSerializer(serializers.ModelSerializer):
             "number",
             "city",
             "state",
+            "department",
             "postal_code",
             "country",
             "reference",
@@ -29,6 +31,34 @@ class AddressSerializer(serializers.ModelSerializer):
             "updated_at",
         ]
         read_only_fields = ["id", "created_at", "updated_at"]
+
+    def validate(self, attrs):
+        # Solo lo imposible (ver apps.common.geo): lo dudoso lo pregunta la
+        # pantalla con /geo/check/. Y solo si se está cambiando el código o la
+        # provincia: marcar como predeterminada una vieja no lo exige.
+        if "postal_code" in attrs or "state" in attrs:
+            def current(name):
+                return attrs.get(name, getattr(self.instance, name, ""))
+
+            if geo.is_argentina(current("country")):
+                error = geo.postal_code_error(current("postal_code"), current("state"))
+                if error:
+                    raise serializers.ValidationError({"postal_code": error})
+        if "city" in attrs and "department" not in attrs:
+            attrs["department"] = ""  # era de la localidad anterior
+        return attrs
+
+
+class OrderAddressSerializer(AddressSerializer):
+    """La dirección de un pedido, con lo que hay que revisarle."""
+
+    issue = serializers.SerializerMethodField()
+
+    class Meta(AddressSerializer.Meta):
+        fields = [*AddressSerializer.Meta.fields, "issue"]
+
+    def get_issue(self, address):
+        return geo.address_issue(address)
 
 
 class OrderStatusEventSerializer(serializers.ModelSerializer):
@@ -49,7 +79,7 @@ class OrderSerializer(serializers.ModelSerializer):
     el cliente puede disparar es cancelar (ver ``OrderViewSet.cancel``).
     """
 
-    address = AddressSerializer(read_only=True)
+    address = OrderAddressSerializer(read_only=True)
     address_id = serializers.PrimaryKeyRelatedField(
         queryset=Address.objects.none(), source="address", write_only=True
     )

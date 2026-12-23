@@ -7,9 +7,11 @@ reglas — estado solo hacia adelante, aviso a la tienda (lo hace
 ``Order.save``) y un ``order.ship``/``order.cancel`` con actor.
 """
 
+from django.db import transaction
+
 from apps.audit.services import record
 
-from .models import Order, OrderStatusEvent
+from .models import Address, Order, OrderStatusEvent
 
 TRACKED_SHIPPING_FIELDS = ("status", "carrier", "tracking_number", "tracking_url")
 
@@ -98,4 +100,49 @@ def apply_cancel(request, order):
         target_type="order",
         target_repr=str(order),
         changes={"status": {"from": previous_status, "to": order.status}},
+    )
+
+
+# Lo que se puede corregir de la dirección de un pedido (no la etiqueta de la
+# agenda ni si es la predeterminada).
+CORRECTABLE_ADDRESS_FIELDS = (
+    "recipient_name", "street", "number", "city", "department", "state", "postal_code", "country", "reference",
+)
+
+
+@transaction.atomic
+def correct_address(request, order, data):
+    """Corrige la dirección de UN pedido y lo audita.
+
+    Si la dirección es de la agenda del comercio o la usa otro pedido, este pasa
+    a tener su propia copia: corregirlo no cambia los demás. La auditoría dice qué
+    datos cambiaron, no cuáles eran: es la dirección de un comprador, y el
+    registro no se borra cuando pide que lo olviden."""
+    address = order.address
+    if address.origin == Address.Origin.OWN or address.orders.exclude(pk=order.pk).exists():
+        address.pk = None
+        address._state.adding = True
+        address.origin = Address.Origin.SHIPMENT
+        address.is_default = False
+        address.label = ""
+    previous = {field: getattr(address, field) for field in CORRECTABLE_ADDRESS_FIELDS}
+    for field in CORRECTABLE_ADDRESS_FIELDS:
+        if field in data:
+            setattr(address, field, data[field])
+    address.normalize()
+    changed = [field for field in CORRECTABLE_ADDRESS_FIELDS if getattr(address, field) != previous[field]]
+    if not changed:
+        return
+    address.corrected = True
+    address.save()
+    if order.address_id != address.pk:
+        Order.objects.filter(pk=order.pk).update(address=address)
+    record(
+        request,
+        category="orders",
+        action="order.address_update",
+        target=order,
+        target_type="order",
+        target_repr=str(order),
+        changes={field: {"from": "", "to": "corregido"} for field in changed},
     )

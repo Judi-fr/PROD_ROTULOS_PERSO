@@ -17,6 +17,7 @@ from .bulk_views import (
     TrackingImportConfirmView,
     TrackingImportPreviewView,
 )
+from .geo_views import GeoCheckView, GeoLocalitiesView, GeoProvincesView, GeoStreetsView
 from .import_views import (
     ImportMappingViewSet,
     OrderImportConfirmView,
@@ -36,6 +37,11 @@ router.register(r"orders", OrderViewSet, basename="order")
 router.register(r"orders/import-mappings", ImportMappingViewSet, basename="import-mapping")
 
 urlpatterns = [
+    # Provincias, localidades, calles y control del código postal (apps.common.geo).
+    path("geo/provinces/", GeoProvincesView.as_view(), name="geo-provinces"),
+    path("geo/localities/", GeoLocalitiesView.as_view(), name="geo-localities"),
+    path("geo/streets/", GeoStreetsView.as_view(), name="geo-streets"),
+    path("geo/check/", GeoCheckView.as_view(), name="geo-check"),
     # Pedidos de TODOS los usuarios (panel admin, orders.view_all). Paths
     # explícitos (antes del router) para no chocar con /orders/<pk>/ del
     # self-service: Django resuelve urlpatterns en orden y estos van primero.

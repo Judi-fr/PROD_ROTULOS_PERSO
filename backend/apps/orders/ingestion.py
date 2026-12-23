@@ -233,9 +233,12 @@ def upsert_store_order(connection, normalized):
     if incoming is not None and order.external_updated_at is not None and incoming <= order.external_updated_at:
         return order, "unchanged"
 
-    for field_name, value in address_values.items():
-        setattr(order.address, field_name, value)
-    order.address.save()
+    if not order.address.corrected:
+        # Se vuelve a deducir de la localidad nueva.
+        order.address.department = ""
+        for field_name, value in address_values.items():
+            setattr(order.address, field_name, value)
+        order.address.save()
     for field_name, value in order_values.items():
         setattr(order, field_name, value)
     new_status = _synced_status(order.status, normalized.status)

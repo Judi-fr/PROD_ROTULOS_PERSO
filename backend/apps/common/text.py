@@ -38,6 +38,8 @@ def city_and_state(city, state):
     ciudad se llama igual que su provincia ("Ciudad Autónoma de Buenos Aires"
     en los dos campos, como la cargan las tiendas) va una sola vez."""
     city, state = str(city or "").strip(), str(state or "").strip()
+    if fold(city) == "caba" and fold(state) == "ciudad autonoma de buenos aires":
+        return state
     if city and state and " ".join(fold(city).split()) == " ".join(fold(state).split()):
         return city
     return ", ".join(part for part in (city, state) if part)

@@ -18,6 +18,13 @@ const SENDER_FIELDS = [
 const PACKAGE_FIELDS = ["default_weight_kg", "default_volume_cm3", "default_length_cm", "default_width_cm", "default_height_cm"];
 
 let info = null;
+// Provincia, localidad y código postal del domicilio de origen (utils.js).
+const originPlace = attachPlaceFields({
+  state: "origin_state",
+  city: "origin_city",
+  postal_code: "origin_postal_code",
+  street: "origin_street",
+});
 
 function el(id) {
   return document.getElementById(id);
@@ -136,6 +143,7 @@ function render(account) {
   SENDER_FIELDS.concat(PACKAGE_FIELDS).forEach((name) => {
     el(name).value = account[name] ?? "";
   });
+  originPlace.fill({ state: account.origin_state, city: account.origin_city, postal_code: account.origin_postal_code });
   document.querySelectorAll("[data-field]").forEach((input) => {
     const name = input.dataset.field;
     if (input.dataset.secret) {
@@ -211,6 +219,8 @@ async function save(event) {
   const button = el("saveBtn");
   button.disabled = true;
   try {
+    // El origen puede faltar todavía: se controla lo que esté cargado.
+    if (!(await confirmPlace(originPlace.read()))) return;
     const response = await apiFetch(ACCOUNT_URL, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },

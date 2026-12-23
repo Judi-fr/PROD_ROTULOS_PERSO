@@ -70,6 +70,7 @@ class AuditLog(models.Model):
         ORDER_STATUS_CHANGE = "order.status_change", "Cambio de estado de pedido"
         ORDER_CANCEL = "order.cancel", "Pedido cancelado"
         ORDER_SHIP = "order.ship", "Envío de pedido actualizado"
+        ORDER_ADDRESS_UPDATE = "order.address_update", "Dirección de pedido corregida"
         ORDER_IMPORT = "order.import", "Importación de pedidos"
         ORDER_WEBHOOK_INGEST = "order.webhook_ingest", "Pedido recibido por webhook"
         # support
@@ -174,6 +175,7 @@ class AuditLog(models.Model):
         Action.ORDER_STATUS_CHANGE: Category.ORDERS,
         Action.ORDER_CANCEL: Category.ORDERS,
         Action.ORDER_SHIP: Category.ORDERS,
+        Action.ORDER_ADDRESS_UPDATE: Category.ORDERS,
         Action.ORDER_IMPORT: Category.ORDERS,
         Action.ORDER_WEBHOOK_INGEST: Category.ORDERS,
         Action.SUPPORT_CREATE: Category.SUPPORT,

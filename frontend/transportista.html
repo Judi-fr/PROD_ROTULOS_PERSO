@@ -83,9 +83,9 @@
                 <div class="field"><label for="origin_apartment">Depto</label><input type="text" id="origin_apartment" maxlength="20" /></div>
               </div>
               <div class="filters-row">
-                <div class="field"><label for="origin_postal_code">Código postal</label><input type="text" id="origin_postal_code" maxlength="10" /></div>
-                <div class="field"><label for="origin_city">Localidad</label><input type="text" id="origin_city" maxlength="120" /></div>
-                <div class="field"><label for="origin_state">Provincia</label><input type="text" id="origin_state" maxlength="100" /></div>
+                <div class="field"><label for="origin_state">Provincia</label><select id="origin_state"></select><p class="place-hint" id="origin_stateHint" aria-live="polite" hidden></p></div>
+                <div class="field"><label for="origin_city">Localidad</label><input type="text" id="origin_city" maxlength="120" autocomplete="off" /><p class="place-hint" id="origin_cityHint" aria-live="polite" hidden></p></div>
+                <div class="field"><label for="origin_postal_code">Código postal</label><input type="text" id="origin_postal_code" maxlength="10" /><p class="place-hint" id="origin_postal_codeHint" aria-live="polite" hidden></p></div>
               </div>
             </div>
           </section>
