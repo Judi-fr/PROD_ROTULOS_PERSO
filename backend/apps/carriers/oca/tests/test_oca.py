@@ -175,11 +175,32 @@ class ShipmentTests(OcaTestMixin, APITestCase):
         root = ET.fromstring(self.oca.orders[0].split("?>", 1)[1])
         self.assertEqual(root.find("cabecera").get("nrocuenta"), "111757/001")
         recipient = root.find(".//destinatario")
-        self.assertEqual((recipient.get("nombre"), recipient.get("apellido")), ("María José", "Pérez"))
+        self.assertEqual((recipient.get("nombre"), recipient.get("apellido")), ("Maria Jose", "Perez"))
         self.assertEqual(recipient.get("provincia"), "CORDOBA")
         self.assertEqual(recipient.get("cp"), "5000")
         self.assertEqual(recipient.get("observaciones"), "Piso 3 B")
         self.assertEqual(root.find(".//origen").get("provincia"), "CAPITAL FEDERAL")
+
+    def test_los_textos_van_sin_tildes(self):
+        # La etiqueta de OCA imprime un espacio en lugar de cada tilde o ñ.
+        self.order.address.recipient_name = "Íñigo Muñoz"
+        self.order.address.save()
+        xml = OcaProvider().build_xml(self.account, self.order, {"code": "64665", "kind": "home"})
+        self.assertTrue(xml.isascii(), xml)
+        self.assertIn('apellido="Munoz" nombre="Inigo"', xml)
+
+    def test_una_operativa_desde_sucursal_no_frena_a_las_demas(self):
+        from_branch = {"code": "94584", "label": "Sucursal a puerta", "kind": "home", "origin": "branch"}
+        self.account.contracts = [from_branch, *self.account.contracts]
+        self.account.save()
+
+        refused = self.create("94584").json()["results"][0]
+        self.assertFalse(refused["ok"])
+        self.assertIn("sale desde una sucursal", refused["detail"])
+        self.assertEqual(self.create("64665").json()["created"], 1)
+
+        self.account.contracts = [from_branch]
+        self.assertIn("la sucursal donde dejás los paquetes", " ".join(OcaProvider().account_problems(self.account)))
 
     def test_a_sucursal_pide_la_sucursal_y_la_manda_como_idci(self):
         response = self.create("62342")

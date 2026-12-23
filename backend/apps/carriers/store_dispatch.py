@@ -83,7 +83,9 @@ def home_contract(connection, provider, account):
     for contract in contracts:
         if str(contract.get("code")) == preferred:
             return contract["code"]
-    return contracts[0]["code"] if contracts else None
+    # El primero que se pueda usar; si ninguno, el primero, para que el error diga por qué.
+    usable = [contract for contract in contracts if not provider.contract_problem(account, contract)]
+    return (usable or contracts)[0]["code"] if contracts else None
 
 
 def dispatch(connection, orders):

@@ -41,7 +41,7 @@ PICKUP_STATE_IDS = {"1"}
 
 
 def _plain(value):
-    return unicodedata.normalize("NFKD", str(value or "")).encode("ascii", "ignore").decode().lower()
+    return without_accents(value).lower()
 
 
 def fit(value, limit):
@@ -55,6 +55,17 @@ def fit(value, limit):
     return text
 
 
+def without_accents(value):
+    return unicodedata.normalize("NFKD", str(value or "")).encode("ascii", "ignore").decode()
+
+
+def oca_text(value, limit):
+    """Un texto para OCA: sin tildes y recortado. Su etiqueta imprime un espacio
+    en lugar de cada tilde o ñ ("Mart n G mez") se mande como se mande (probado
+    en QA el 2026-12-23: UTF-8, latin-1 y entidades XML)."""
+    return fit(without_accents(value), limit)
+
+
 def oca_province(state, postal_code=""):
     """La provincia como la escribe OCA en su ejemplo: sin tildes y en
     mayúsculas, CABA como "CAPITAL FEDERAL". Con tilde falla el alta en QA
@@ -63,7 +74,7 @@ def oca_province(state, postal_code=""):
     if code == "C":
         return "CAPITAL FEDERAL"
     name = common.province_name(code) or str(state or "")
-    return unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().upper().strip()
+    return without_accents(name).upper().strip()
 
 
 def format_cuit(value):
@@ -168,9 +179,17 @@ class OcaProvider(CarrierProvider):
 
     def account_problems(self, account):
         problems = super().account_problems(account)
-        if any(contract.get("origin") == "branch" for contract in account.contracts or []) and not (account.extra or {}).get("origin_branch_id"):
-            problems.append("la sucursal donde dejás los paquetes (tenés operativas desde sucursal)")
+        contracts = account.contracts or []
+        # Solo si ninguna operativa sirve sin la sucursal: "Probar conexión" las
+        # carga todas, y una "desde sucursal" no puede frenar a las demás.
+        if contracts and all(self.contract_problem(account, contract) for contract in contracts):
+            problems.append("la sucursal donde dejás los paquetes (todas tus operativas son desde sucursal)")
         return problems
+
+    def contract_problem(self, account, contract):
+        if contract.get("origin") == "branch" and not (account.extra or {}).get("origin_branch_id"):
+            return "Esa operativa sale desde una sucursal: cargá en tu cuenta de OCA la sucursal donde dejás los paquetes, o elegí otra operativa."
+        return ""
 
     def test_credentials(self, account):
         rows = OcaClient(account).operativas()
@@ -235,51 +254,51 @@ class OcaProvider(CarrierProvider):
         extra = account.extra or {}
         address = order.address
         root = ET.Element("ROWS")
-        ET.SubElement(root, "cabecera", ver="2.0", nrocuenta=fit(account.client_code, 20))
+        ET.SubElement(root, "cabecera", ver="2.0", nrocuenta=oca_text(account.client_code, 20))
         origins = ET.SubElement(root, "origenes")
         from_branch = contract.get("origin") == "branch"
         origin_state = oca_province(account.origin_state, account.origin_postal_code)
         origin = ET.SubElement(
             origins,
             "origen",
-            calle=fit(account.origin_street, 30),
-            nro=fit(account.origin_number, 5),
-            piso=fit(account.origin_floor, 6),
-            depto=fit(account.origin_apartment, 4),
+            calle=oca_text(account.origin_street, 30),
+            nro=oca_text(account.origin_number, 5),
+            piso=oca_text(account.origin_floor, 6),
+            depto=oca_text(account.origin_apartment, 4),
             cp=common.postal_code_digits(account.origin_postal_code),
-            localidad=fit(account.origin_city, 30),
-            provincia=fit(origin_state, 30),
-            contacto=fit(account.sender_name, 30),
-            email=fit(account.sender_email, 100),
-            solicitante=fit(account.sender_name, 30),
+            localidad=oca_text(account.origin_city, 30),
+            provincia=oca_text(origin_state, 30),
+            contacto=oca_text(account.sender_name, 30),
+            email=oca_text(account.sender_email, 100),
+            solicitante=oca_text(account.sender_name, 30),
             observaciones="",
-            centrocosto=fit(extra.get("cost_center") or "0", 10),
-            idfranjahoraria=fit(extra.get("pickup_slot") or "1", 1),
-            idcentroimposicionorigen=fit(extra.get("origin_branch_id") or "0", 10) if from_branch else "0",
+            centrocosto=oca_text(extra.get("cost_center") or "0", 10),
+            idfranjahoraria=oca_text(extra.get("pickup_slot") or "1", 1),
+            idcentroimposicionorigen=oca_text(extra.get("origin_branch_id") or "0", 10) if from_branch else "0",
             fecha=next_business_day().strftime("%Y%m%d"),
         )
         shipments = ET.SubElement(origin, "envios")
-        shipment = ET.SubElement(shipments, "envio", idoperativa=str(contract["code"]), nroremito=fit(common.order_number(order), 30))
+        shipment = ET.SubElement(shipments, "envio", idoperativa=str(contract["code"]), nroremito=oca_text(common.order_number(order), 30))
         first_name, last_name = split_name(address.recipient_name)
         state = oca_province(address.state, address.postal_code)
         ET.SubElement(
             shipment,
             "destinatario",
-            apellido=fit(last_name, 30),
-            nombre=fit(first_name, 30),
-            calle=fit(address.street, 30),
-            nro=fit(address.number, 5) or "S/N",
+            apellido=oca_text(last_name, 30),
+            nombre=oca_text(first_name, 30),
+            calle=oca_text(address.street, 30),
+            nro=oca_text(address.number, 5) or "S/N",
             piso="",
             depto="",
-            localidad=fit(address.city, 30),
-            provincia=fit(state, 30),
+            localidad=oca_text(address.city, 30),
+            provincia=oca_text(state, 30),
             cp=common.postal_code_digits(address.postal_code),
-            telefono=fit(order.contact_phone, 30),
-            email=fit(order.contact_email, 100),
+            telefono=oca_text(order.contact_phone, 30),
+            email=oca_text(order.contact_email, 100),
             idci=str(branch_id or "0"),
-            celular=fit(order.contact_phone, 15),
+            celular=oca_text(order.contact_phone, 15),
             # Piso, depto, entre calles: van como observación para el repartidor.
-            observaciones=fit(address.reference, 100),
+            observaciones=oca_text(address.reference, 100),
         )
         packages = ET.SubElement(shipment, "paquetes")
         count, weight = common.split_packages(order, account, package_count)

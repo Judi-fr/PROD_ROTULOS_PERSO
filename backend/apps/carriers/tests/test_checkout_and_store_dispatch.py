@@ -15,7 +15,8 @@ from apps.carriers.checkout import checkout_for
 from apps.carriers.correo_argentino.tests.fake_correo import CorreoTestMixin
 from apps.carriers.models import CarrierShipment
 from apps.carriers.oca.tests.fake_oca import OcaTestMixin
-from apps.carriers.store_dispatch import DispatchError, carrier_for, dispatch
+from apps.carriers.providers import get_provider
+from apps.carriers.store_dispatch import DispatchError, carrier_for, dispatch, home_contract
 from apps.integrations.models import StoreConnection
 from apps.integrations.providers.tiendanube import rates as tiendanube_rates
 from apps.integrations.providers.woocommerce import rates as woocommerce_rates
@@ -155,6 +156,11 @@ class CheckoutTests(Base):
 
 @override_settings(ANDREANI_API_BASE_QA="https://apisqa.andreani.com")
 class StoreDispatchTests(Base):
+    def test_saltea_la_operativa_desde_sucursal_que_no_se_puede_usar(self):
+        account = self.make_oca_account(self.biz)
+        account.contracts = [{"code": "94584", "label": "", "kind": "home", "origin": "branch"}, *account.contracts]
+        self.assertEqual(home_contract(self.store, get_provider("oca"), account), "64665")
+
     def order(self, number="5001"):
         order = make_order(self.biz)
         Order.objects.filter(pk=order.pk).update(store_connection=self.store, external_number=number, external_id=number)

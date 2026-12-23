@@ -206,6 +206,11 @@ class CarrierProvider:
             problems.append("el domicilio de origen (calle, número, localidad y código postal)")
         return problems
 
+    def contract_problem(self, account, contract):
+        """Por qué ESE contrato no se puede usar con esta cuenta (texto para el
+        comerciante), o "" si se puede."""
+        return ""
+
     def normalize_contracts(self, contracts):
         """Los contratos que manda la página, validados. ``ValueError`` con el
         motivo si alguno no sirve."""
@@ -301,6 +306,9 @@ class CarrierProvider:
         contract = account.contract(contract_code)
         if contract is None:
             raise ShipmentError(f"Elegí {self.contract_one} de tu cuenta de {self.name}.")
+        contract_problem = self.contract_problem(account, contract)
+        if contract_problem:
+            raise ShipmentError(contract_problem)
         if contract.get("kind") == "branch" and not branch_id:
             raise ShipmentError(f"Para entregar en {self.branch_label} hay que elegir la {self.branch_label}.")
         if order.status in (Order.Status.CANCELLED, Order.Status.DELIVERED):

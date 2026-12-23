@@ -1882,6 +1882,8 @@ best-effort, then `apply_shipping` → order PREPARING with `carrier`/tracking/U
   = OrdenRetiro (labels and cancel use it), tracking = 19-digit NumeroEnvio. XML attributes are cut by
   UTF-8 **bytes** (`fit`) and the province goes **without accents, uppercase, CABA = "CAPITAL FEDERAL"**
   (`oca_province`): "Ciudad Autónoma de Buenos Aire" fails with "Error al actualizar @TabEnvios".
+  Every text goes WITHOUT accents (`oca_text`): OCA's label prints a blank for each accent/ñ whatever the encoding (tried
+  live 2026-12-23). A "from branch" operativa without the origin branch only blocks itself (`contract_problem`), not the account.
   No public IdEstado table: mapped by text (`classify`); confirmed 1 = en proceso de retiro, 54 =
   cancelado. `OCA_TRACKING_URL_TEMPLATE` A CONFIRMAR.
 - **Correo Argentino (`correo_argentino/`)** — **two APIs, decided 2026-10-14**: **Paq.ar** (`/paqar/v1`,
