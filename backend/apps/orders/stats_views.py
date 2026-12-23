@@ -58,9 +58,12 @@ class BusinessStatsView(APIView):
         days = int(raw_days)
         start = timezone.now() - timedelta(days=days)
 
+        valid = Q(status_events__voided=False)  # sin lo que anuló una corrección
         orders = Order.objects.filter(order_scope_q(request.user), user=data_owner(request.user)).annotate(
-            shipped_at=Min("status_events__created_at", filter=Q(status_events__status__in=SHIPPED)),
-            delivered_at=Min("status_events__created_at", filter=Q(status_events__status=Order.Status.DELIVERED)),
+            shipped_at=Min("status_events__created_at", filter=valid & Q(status_events__status__in=SHIPPED)),
+            delivered_at=Min(
+                "status_events__created_at", filter=valid & Q(status_events__status=Order.Status.DELIVERED)
+            ),
         )
         payload = {"days": days, "allowed": allowed}
         if "dispatch" in allowed:

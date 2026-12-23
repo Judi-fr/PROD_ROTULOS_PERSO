@@ -241,7 +241,7 @@ def upsert_store_order(connection, normalized):
         order.address.save()
     for field_name, value in order_values.items():
         setattr(order, field_name, value)
-    new_status = _synced_status(order.status, normalized.status)
+    new_status = _synced_status(order.status, normalized.status, order.corrected_from)
     if new_status:
         order.status = new_status
         # Lo informó la tienda: no hace falta avisarle de vuelta.
@@ -251,15 +251,18 @@ def upsert_store_order(connection, normalized):
     return order, "updated"
 
 
-def _synced_status(current, incoming):
+def _synced_status(current, incoming, corrected_from=""):
     """Estado a aplicar según la tienda, o ``None`` si no corresponde
     cambiarlo: una cancelación se aplica siempre (salvo que ya esté
     cancelado); un estado de envío solo si avanza respecto del actual; un
-    pedido cancelado localmente no se reactiva."""
+    pedido cancelado localmente no se reactiva. Si acá se corrigió hacia atrás
+    (``Order.corrected_from``), lo que la tienda ya decía no lo deshace."""
     if not incoming or incoming == current or current == Order.Status.CANCELLED:
         return None
     if incoming == Order.Status.CANCELLED:
         return incoming
-    if incoming in Order.SHIPPING_STATUSES and Order.status_rank(incoming) > Order.status_rank(current):
+    if incoming in Order.SHIPPING_STATUSES and Order.status_rank(incoming) > max(
+        Order.status_rank(current), Order.status_rank(corrected_from)
+    ):
         return incoming
     return None

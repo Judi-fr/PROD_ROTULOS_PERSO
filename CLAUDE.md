@@ -949,6 +949,14 @@ Actividad (`team.manage`; their scripts return early without it) and **Estadíst
   without a live carrier shipment; an address shared with other orders or from the address book is copied first;
   `Address.corrected` keeps the store's next sync from undoing it; the audit names the fields, never the values.
   `places.place_counts` groups Reportes and Estadísticas. Tests: `test_address_places.py`, `common/tests/test_geo.py`, e2e `direcciones.spec.js`.
+- **"Corregir estado" (2026-12-23)**: `POST /orders/<id>/correct-status/ {status, reason}` (`orders.dispatch`,
+  `shipping.correct_status`; menu "⋯" of Mis pedidos, `pedidos/estado.js`) is the only way back for an order marked by
+  mistake: one at a time, only to an earlier status (`Order.correctable_statuses`), never from cancelled, nor with a live
+  carrier shipment (the carrier reports that status). The store is NOT told, and `Order.corrected_from` keeps its next sync
+  from undoing it (only something further along, or a cancellation, applies). Later `OrderStatusEvent`s stay, `voided`
+  (struck through in the history); the correction's own event carries the reason in `note`. **Whatever counts or shows
+  the order's journey must skip voided events** (`Order.valid_status_events()`, or `voided=False` in a query): summary,
+  stats, metrics and the public tracking do. Audit `order.status_correct`. Tests: `test_correct_status.py`, e2e `comerciante.spec.js`.
 - **Sample orders (2026-11-02)**: `Order.is_sample` (migration `orders/0006`). `GET/POST/DELETE /orders/sample/`
   (`sample_views.SampleOrdersView`; GET `orders.view`, writes `orders.create_manual`): POST creates 4 invented
   buyers' orders in the current business (idempotent: 200 if there are already), DELETE removes them and their

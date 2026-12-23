@@ -147,3 +147,36 @@ test("abrir «Otro transportista» y cancelar no cambia el pedido", async ({ pag
   await expect(page.locator(".order-item", { hasText: "#1006" })).toContainText("Despachado");
   expect(writes).toEqual([]);
 });
+
+test("corregir el estado de un pedido marcado por error pide el motivo y queda en el historial", async ({ page }) => {
+  await page.goto("/pedidos.html");
+  // Un pedido recién creado, marcado como entregado por error.
+  const number = await page.evaluate(async () => {
+    const api = window.APP_CONFIG.API_BASE;
+    const list = await (await window.Auth.apiFetch(`${api}/orders/?status=created`)).json();
+    const id = (list.results || list)[0].id;
+    await window.Auth.apiFetch(`${api}/orders/${id}/ship/`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "delivered" }),
+    });
+    return id;
+  });
+  await page.reload();
+  const item = page.locator(".order-item", { has: page.locator(`[data-fix-status="${number}"]`) });
+  await item.locator(".order-more summary").click();
+  await item.locator("[data-fix-status]").click();
+  await expect(page.locator("#orderStatusDialog")).toBeVisible();
+  await page.selectOption("#fixStatusSelect", "created");
+  await page.click("#saveOrderStatusBtn");
+  await expect(page.locator("#orderStatusMsg")).toContainText("Escribí el motivo");
+  await page.fill("#fixStatusReason", "Lo marqué <b>sin querer</b>");
+  await page.click("#saveOrderStatusBtn");
+  await expect(page.locator("#pageMessage")).toContainText("volvió a «Creado»");
+  // Vuelto a "creado" ya no hay nada anterior: la opción desaparece.
+  await expect(page.locator(`[data-fix-status="${number}"]`)).toHaveCount(0);
+  const history = page.locator(".order-history", { hasText: "sin querer" }).first();
+  await history.locator("summary").click();
+  await expect(history).toContainText("<b>sin querer</b>");
+  await expect(history.locator(".is-voided").first()).toBeVisible();
+});

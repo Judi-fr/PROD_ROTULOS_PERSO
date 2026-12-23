@@ -45,7 +45,7 @@ class PublicTrackingView(APIView):
                 "status_label": order.get_status_display(),
                 "events": [
                     {"status": event.status, "status_label": event.get_status_display(), "at": event.created_at}
-                    for event in sorted(order.status_events.all(), key=lambda event: event.created_at)
+                    for event in order.valid_status_events()
                 ],
                 "carrier": order.carrier,
                 "tracking_number": order.tracking_number,

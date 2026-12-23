@@ -145,6 +145,8 @@ function formatDateTime(value, empty = "-") {
 // Quién puso un estado del historial de un pedido (OrderStatusEvent.origin):
 // "" si no se sabe (altas y cambios anteriores a que se guardara).
 function statusOriginText(event) {
+  // Una corrección ("Corregir estado") trae su motivo.
+  if (event?.note) return `lo corrigió ${event.actor_name || "alguien del comercio"}: ${event.note}`;
   if (event?.origin === "store") return "lo informó la tienda";
   if (event?.origin === "carrier") return "lo informó el transportista";
   if (event?.origin === "user") return event.actor_name ? `lo cambió ${event.actor_name}` : "se cambió desde la app";
@@ -1688,6 +1690,7 @@ const IN_PAGE_TOOLS = [
   { label: "Escanear para despachar (cámara o pistola lectora)", url: "escanear.html", section: "Pedidos", perm: "orders.dispatch" },
   { label: "Planilla de retiro (elegí pedidos en Mis pedidos)", url: "pedidos.html", section: "Pedidos", perm: "orders.manifest" },
   { label: "Cargar seguimientos desde planilla", url: "pedidos.html", section: "Pedidos", perm: "orders.tracking_import" },
+  { label: "Corregir el estado de un pedido marcado por error (menú ⋯ del pedido)", url: "pedidos.html", section: "Pedidos", perm: "orders.dispatch" },
   { label: "Nuevo pedido a mano", url: "pedidos.html#nuevo", section: "Pedidos", perm: "orders.create_manual" },
   { label: "Mis direcciones", url: "direcciones.html", section: "Pedidos", perm: "addresses.manage" },
   { label: "Cambiar mi contraseña", url: "organizacion.html#perfil", section: "Mi cuenta", perm: null },

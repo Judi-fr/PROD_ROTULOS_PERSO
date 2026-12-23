@@ -100,7 +100,12 @@ def week(orders):
     for created_at in orders.filter(created_at__gte=start).values_list("created_at", flat=True):
         entered[timezone.localdate(created_at)] += 1
     first_shipped = (
-        orders.annotate(shipped_at=Min("status_events__created_at", filter=Q(status_events__status__in=SHIPPED)))
+        orders.annotate(
+            shipped_at=Min(
+                "status_events__created_at",
+                filter=Q(status_events__status__in=SHIPPED, status_events__voided=False),
+            )
+        )
         .filter(shipped_at__gte=start)
         .values_list("shipped_at", flat=True)
     )

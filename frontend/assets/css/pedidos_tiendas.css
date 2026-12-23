@@ -475,6 +475,11 @@
   font-weight: 600;
 }
 
+.order-history li.is-voided span {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+
 .order-history time {
   font-variant-numeric: tabular-nums;
 }

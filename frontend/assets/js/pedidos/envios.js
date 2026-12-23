@@ -416,6 +416,7 @@ window.OrderShipping = (() => {
     decorate,
     clearSelection,
     selectedOrders,
+    hasShipment: (orderId) => Boolean(activeShipment(orderId)),
     downloadLabels,
     account: () => account,
     accountReady,

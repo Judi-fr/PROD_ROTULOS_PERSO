@@ -129,6 +129,22 @@ class Order(models.Model):
             return -1
 
     @property
+    def correctable_statuses(self):
+        """Los estados anteriores a los que se puede volver con "Corregir estado"
+        (``shipping.correct_status``). Un cancelado no vuelve: la tienda ya lo
+        canceló, le avisó al comprador y devolvió el stock."""
+        return self.STATUS_PROGRESS[: max(self.status_rank(self.status), 0)]
+
+    def valid_status_events(self):
+        """El recorrido real del pedido, del más viejo al más nuevo: sin los
+        cambios anulados por una corrección ni el estado repetido que esta deja."""
+        events = []
+        for event in sorted(self.status_events.all(), key=lambda event: (event.created_at, event.pk)):
+            if not event.voided and (not events or events[-1].status != event.status):
+                events.append(event)
+        return events
+
+    @property
     def is_shippable(self):
         return self.status in self.SHIPPABLE_STATUSES
 
@@ -203,6 +219,10 @@ class Order(models.Model):
     # Última modificación EN LA TIENDA: un aviso viejo que llega tarde no
     # pisa datos más nuevos (ver ingestion.upsert_store_order).
     external_updated_at = models.DateTimeField(null=True, blank=True)
+    # Hasta qué estado había llegado cuando se corrigió hacia atrás: la tienda
+    # puede seguir informándolo, y sin esto desharía la corrección en la próxima
+    # sincronización. Uno más avanzado que este sí es una novedad.
+    corrected_from = models.CharField(max_length=20, choices=Status.choices, blank=True, default="", editable=False)
     # La primera vez que salió su rótulo (lote, impresión desde la tienda o
     # rótulo + etiqueta del transportista; ver print_marks). Es lo que separa
     # "para imprimir" de "para despachar" en el panel (summary_views).
@@ -259,7 +279,12 @@ class Order(models.Model):
         # (cancelar) o un cambio manual desde el admin.
         if is_new or self.status != self._previous_status:
             origin, actor_name = getattr(self, "_status_origin", None) or ("", "")
-            self.status_events.create(status=self.status, origin=origin, actor_name=actor_name[:150])
+            self.status_events.create(
+                status=self.status,
+                origin=origin,
+                actor_name=actor_name[:150],
+                note=getattr(self, "_status_note", ""),
+            )
             # Auditoría de cambios de estado hechos desde el admin de Django
             # o a mano (sin request, así que sin actor). Las vistas que ya
             # tienen actor (crear, cancelar) registran su propia entrada más
@@ -326,6 +351,7 @@ class Order(models.Model):
         self._previous_status = self.status
         self._previous_tracking = tracking
         self._status_origin = None
+        self._status_note = ""
         self._skip_status_audit = False
         self._skip_store_notification = False
 
@@ -349,6 +375,11 @@ class OrderStatusEvent(models.Model):
     origin = models.CharField(max_length=20, choices=Origin.choices, blank=True, default="")
     # El nombre en ese momento (solo ``user``): si la persona se va, queda.
     actor_name = models.CharField(max_length=150, blank=True, default="")
+    # El motivo de una corrección ("Corregir estado").
+    note = models.CharField(max_length=200, blank=True, default="")
+    # Lo anuló una corrección: se ve en el historial, pero no cuenta en las
+    # estadísticas ni en el seguimiento público (no pasó).
+    voided = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

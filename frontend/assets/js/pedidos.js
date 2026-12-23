@@ -249,7 +249,7 @@ function orderItem(order) {
   // pastilla, y repetirlo como fila de chips en cada pedido solo hacía ruido.
   const events = order.status_events || [];
   const timeline = events
-    .map((event) => `<li><span>${escapeHtml(event.status_label || STATUS_LABELS[event.status] || event.status)}</span>${event.created_at ? `<time>${escapeHtml(formatDate(event.created_at))}</time>` : ""}${statusOriginText(event) ? `<small>${escapeHtml(statusOriginText(event))}</small>` : ""}</li>`)
+    .map((event) => `<li${event.voided ? ' class="is-voided" title="Anulado por una corrección"' : ""}><span>${escapeHtml(event.status_label || STATUS_LABELS[event.status] || event.status)}</span>${event.created_at ? `<time>${escapeHtml(formatDate(event.created_at))}</time>` : ""}${statusOriginText(event) ? `<small>${escapeHtml(statusOriginText(event))}</small>` : ""}</li>`)
     .join("");
 
   // Despachar, seguimiento y etiqueta los agrega pedidos/envios.js (decorate).
@@ -263,6 +263,10 @@ function orderItem(order) {
   const canFixAddress = order.is_cancellable && order.address && sessionHasPermission("addresses.manage");
   if (canFixAddress) {
     more.push(`<button type="button" class="order-more-item" data-fix-address="${escapeHtml(order.id)}"><i class="ph ph-map-pin" aria-hidden="true"></i>Corregir dirección</button>`);
+  }
+  // Con un envío del transportista el estado lo informa él: no se corrige a mano.
+  if (order.correctable_statuses?.length && !window.OrderShipping.hasShipment(order.id) && sessionHasPermission("orders.dispatch")) {
+    more.push(`<button type="button" class="order-more-item" data-fix-status="${escapeHtml(order.id)}"><i class="ph ph-arrow-counter-clockwise" aria-hidden="true"></i>Corregir estado</button>`);
   }
   if (order.is_cancellable) {
     // Un pedido de Tiendanube se cancela también allá (store_receives_cancel):
@@ -550,11 +554,16 @@ document.addEventListener("click", (e) => {
     const order = shownOrders.find((item) => String(item.id) === fixBtn.dataset.fixAddress);
     if (order) window.OrderAddress.open(order, { onSaved: loadOrders });
   }
+  const statusBtn = e.target.closest("[data-fix-status]");
+  if (statusBtn) {
+    const order = shownOrders.find((item) => String(item.id) === statusBtn.dataset.fixStatus);
+    if (order) window.OrderStatusFix.open(order, { onSaved: loadOrders });
+  }
   const copyBtn = e.target.closest("[data-copy-tracking]");
   if (copyBtn) copyTrackingLink(copyBtn.dataset.copyTracking);
   // Un menú "⋯" abierto se cierra al tocar cualquier otra cosa (o su opción).
   document.querySelectorAll(".order-more[open]").forEach((menu) => {
-    if (cancelBtn || copyBtn || fixBtn || !menu.contains(e.target)) menu.open = false;
+    if (cancelBtn || copyBtn || fixBtn || statusBtn || !menu.contains(e.target)) menu.open = false;
   });
 });
 

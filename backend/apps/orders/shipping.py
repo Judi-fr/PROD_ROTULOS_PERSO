@@ -103,6 +103,35 @@ def apply_cancel(request, order):
     )
 
 
+@transaction.atomic
+def correct_status(request, order, status, reason):
+    """Vuelve UN pedido a un estado anterior (se marcó por error) y lo audita.
+
+    A la tienda no se le avisa: sus envíos no vuelven atrás. Los cambios
+    posteriores al estado corregido quedan anulados en el historial. El llamador
+    ya comprobó que ``status`` está en ``order.correctable_statuses``."""
+    previous_status = order.status
+    later = Order.STATUS_PROGRESS[Order.status_rank(status) + 1:]
+    order.status_events.filter(status__in=later).update(voided=True)
+    if Order.status_rank(previous_status) > Order.status_rank(order.corrected_from):
+        order.corrected_from = previous_status
+    order.status = status
+    order._skip_status_audit = True
+    order._skip_store_notification = True
+    order._status_origin = status_origin(request)
+    order._status_note = reason
+    order.save(update_fields=["status", "corrected_from", "updated_at"])
+    record(
+        request,
+        category="orders",
+        action="order.status_correct",
+        target=order,
+        target_type="order",
+        target_repr=str(order),
+        changes={"status": {"from": previous_status, "to": status}, "reason": {"from": "", "to": reason}},
+    )
+
+
 # Lo que se puede corregir de la dirección de un pedido (no la etiqueta de la
 # agenda ni si es la predeterminada).
 CORRECTABLE_ADDRESS_FIELDS = (

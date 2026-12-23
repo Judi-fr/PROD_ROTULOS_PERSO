@@ -66,7 +66,7 @@ class OrderStatusEventSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = OrderStatusEvent
-        fields = ["status", "status_label", "origin", "actor_name", "created_at"]
+        fields = ["status", "status_label", "origin", "actor_name", "note", "voided", "created_at"]
 
 
 class OrderSerializer(serializers.ModelSerializer):
@@ -86,6 +86,7 @@ class OrderSerializer(serializers.ModelSerializer):
     status_label = serializers.CharField(source="get_status_display", read_only=True)
     is_cancellable = serializers.BooleanField(read_only=True)
     is_shippable = serializers.BooleanField(read_only=True)
+    correctable_statuses = serializers.ListField(child=serializers.CharField(), read_only=True)
     status_events = OrderStatusEventSerializer(many=True, read_only=True)
     store_platform = serializers.CharField(source="store_connection.platform", read_only=True, default=None)
     store_name = serializers.CharField(source="store_connection.name", read_only=True, default=None)
@@ -133,6 +134,7 @@ class OrderSerializer(serializers.ModelSerializer):
             "status_label",
             "is_cancellable",
             "is_shippable",
+            "correctable_statuses",
             "carrier",
             "tracking_number",
             "tracking_url",
@@ -215,6 +217,31 @@ class OrderShipSerializer(serializers.Serializer):
         if Order.status_rank(attrs["status"]) < Order.status_rank(order.status):
             raise serializers.ValidationError(
                 {"status": f"El pedido ya está «{order.get_status_display()}»: el estado del envío solo puede avanzar."}
+            )
+        return attrs
+
+
+class OrderStatusCorrectionSerializer(serializers.Serializer):
+    """"Corregir estado" (``OrderViewSet.correct_status``): solo hacia atrás."""
+
+    status = serializers.ChoiceField(choices=Order.Status.choices)
+    reason = serializers.CharField(
+        max_length=200,
+        error_messages={"required": "Escribí el motivo.", "blank": "Escribí el motivo."},
+    )
+
+    def validate(self, attrs):
+        order = self.context["order"]
+        if order.status == Order.Status.CANCELLED:
+            raise serializers.ValidationError({"status": "Un pedido cancelado no se puede volver atrás."})
+        if attrs["status"] not in order.correctable_statuses:
+            raise serializers.ValidationError(
+                {"status": f"El pedido está «{order.get_status_display()}»: elegí un estado anterior."}
+            )
+        shipment = order.carrier_shipments.exclude(status="cancelled").first()
+        if shipment is not None:
+            raise serializers.ValidationError(
+                {"status": f"Este pedido tiene un envío de {order.carrier or 'un transportista'}: su estado lo informa el transportista."}
             )
         return attrs
 

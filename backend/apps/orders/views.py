@@ -9,6 +9,7 @@ pedidos ajenos.
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
+from django.db import transaction
 from django.db.models import Count, Max, ProtectedError, Q
 from django.db.models.functions import TruncMonth
 from django.shortcuts import get_object_or_404
@@ -41,8 +42,8 @@ from .ingestion import TARGET_FIELDS, create_order_from_data, validate_mapped_ro
 from .models import Address, Order
 from .places import place_counts
 from .scan import find_orders
-from .serializers import AddressSerializer, AdminOrderSerializer, OrderSerializer, OrderShipSerializer
-from .shipping import apply_cancel, apply_shipping, correct_address
+from .serializers import AddressSerializer, AdminOrderSerializer, OrderSerializer, OrderShipSerializer, OrderStatusCorrectionSerializer
+from .shipping import apply_cancel, apply_shipping, correct_address, correct_status
 
 User = get_user_model()
 
@@ -166,7 +167,7 @@ class OrderViewSet(
             permission = "orders.create"
         elif self.action == "cancel":
             permission = "orders.cancel"
-        elif self.action == "ship":
+        elif self.action in ("ship", "correct_status"):
             # Despachar: acceso propio desde los comercios con equipo.
             permission = "orders.dispatch"
         elif self.action == "address":
@@ -206,6 +207,18 @@ class OrderViewSet(
             )
         apply_cancel(request, order)
         return Response(self.get_serializer(order).data)
+
+    @action(detail=True, methods=["post"], url_path="correct-status")
+    def correct_status(self, request, pk=None):
+        """POST /api/v1/orders/<id>/correct-status/ ``{"status", "reason"}`` —
+        volver atrás un pedido marcado por error. No cambia nada en la tienda.
+        Con un envío del transportista no se puede: su estado lo informa él."""
+        with transaction.atomic():
+            order = get_object_or_404(self.get_queryset().select_for_update(of=("self",)), pk=pk)
+            serializer = OrderStatusCorrectionSerializer(data=request.data, context={"order": order})
+            serializer.is_valid(raise_exception=True)
+            correct_status(request, order, **serializer.validated_data)
+        return Response(self.get_serializer(self.get_queryset().get(pk=order.pk)).data)
 
     @action(detail=True, methods=["patch"])
     def address(self, request, pk=None):
@@ -431,7 +444,7 @@ class OrderMetricsView(APIView):
             # El timeline viene ascendente (Meta.ordering de OrderStatusEvent):
             # el último evento es la propia cancelación, el anterior es el
             # estado en el que estaba justo antes de cancelarse.
-            events = list(order.status_events.all())
+            events = order.valid_status_events()
             prior = events[-2].status if len(events) >= 2 else order.status
             prior_status_counts[prior] = prior_status_counts.get(prior, 0) + 1
         cancellation_rate = {
@@ -446,7 +459,7 @@ class OrderMetricsView(APIView):
 
         transition_totals = {}
         for order in base_qs.prefetch_related("status_events"):
-            events = list(order.status_events.all())
+            events = order.valid_status_events()
             for previous_event, current_event in zip(events, events[1:]):
                 key = f"{previous_event.status}→{current_event.status}"
                 delta_hours = (current_event.created_at - previous_event.created_at).total_seconds() / 3600
