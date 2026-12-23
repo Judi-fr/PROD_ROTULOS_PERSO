@@ -1,4 +1,6 @@
-// Despacho y seguimiento de UN pedido propio (despachar.html?pedido=<id>).
+// Despacho y seguimiento de UN pedido propio (despachar.html?pedido=<id>), con
+// un transportista sin conexión. Sin ?pedido= (así entra el menú) primero se
+// elige entre los que todavía admiten cargar el envío.
 //
 // Backend: GET /api/v1/orders/<id>/ y POST /api/v1/orders/<id>/ship/
 // (OrderViewSet.ship). El estado del envío solo avanza; repetir el estado
@@ -69,6 +71,9 @@ function renderSummary(order) {
   const badge = document.getElementById("summaryStatus");
   badge.textContent = order.status_label || STATUS_LABELS[order.status] || order.status;
   badge.className = `status-badge ${order.status}`;
+
+  const origin = statusOriginText((order.status_events || []).at(-1));
+  document.getElementById("summaryStatusOrigin").textContent = origin;
 
   setText("summaryRecipient", order.address && order.address.recipient_name);
   setText("summaryAddress", addressText(order.address));
@@ -180,6 +185,74 @@ async function saveShipment(event) {
 }
 
 // ---------------------------------------------------------------------------
+// Elegir el pedido (sin ?pedido=)
+// ---------------------------------------------------------------------------
+
+let choosePage = 1;
+let chooseRequest = 0;
+
+async function loadOrderChoices() {
+  const request = ++chooseRequest;
+  const list = document.getElementById("chooseList");
+  const search = document.getElementById("chooseSearch").value.trim();
+  const params = new URLSearchParams({ status: "created,preparing,dispatched,in_transit", page: String(choosePage) });
+  if (search) params.set("search", search);
+  try {
+    const response = await apiFetch(`${ORDERS_URL}?${params}`);
+    const data = await response.json().catch(() => ({}));
+    if (request !== chooseRequest) return;
+    if (!response.ok) throw new Error(getErrorMessage(data, "No se pudieron cargar los pedidos."));
+    const orders = extractResults(data);
+    if (!orders.length) {
+      list.innerHTML = appEmptyState({ icon: "box", title: search ? `Ningún pedido coincide con «${search}»` : "No hay pedidos para despachar" });
+    } else {
+      list.replaceChildren(...orders.map(orderChoice));
+    }
+    renderPrevNextPager(document.getElementById("choosePager"), data, choosePage, (page) => {
+      choosePage = page;
+      loadOrderChoices();
+    });
+    document.getElementById("choosePager").hidden = !data.next && choosePage === 1;
+  } catch (err) {
+    if (err.isSessionExpired || request !== chooseRequest) return;
+    showMessage(err.message || "No se pudieron cargar los pedidos.");
+  }
+}
+
+function orderChoice(order) {
+  const link = document.createElement("a");
+  link.className = "choose-order";
+  link.href = `despachar.html?pedido=${encodeURIComponent(order.id)}`;
+  const text = document.createElement("span");
+  const title = document.createElement("span");
+  title.className = "choose-title";
+  title.textContent = [`#${order.external_number || order.id}`, order.address?.recipient_name].filter(Boolean).join(" · ");
+  const meta = document.createElement("span");
+  meta.className = "choose-meta";
+  meta.textContent = [order.store_name, addressSummary(order.address), order.carrier, order.tracking_number].filter(Boolean).join(" · ");
+  text.append(title, meta);
+  const badge = document.createElement("span");
+  badge.className = `status-badge ${order.status}`;
+  badge.textContent = order.status_label || STATUS_LABELS[order.status] || order.status;
+  link.append(text, badge);
+  return link;
+}
+
+function startChoosing() {
+  setText("pageTitle", "Despachar con otro transportista");
+  document.getElementById("chooseCard").hidden = false;
+  let timer = null;
+  document.getElementById("chooseSearch").addEventListener("input", () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      choosePage = 1;
+      loadOrderChoices();
+    }, 300);
+  });
+  loadOrderChoices();
+}
+
+// ---------------------------------------------------------------------------
 // Inicio
 // ---------------------------------------------------------------------------
 
@@ -195,6 +268,6 @@ if (!window.Auth.hasSession()) {
   if (orderId) {
     loadOrder(orderId);
   } else {
-    showMessage("Falta indicar qué pedido despachar. Elegilo desde Mis pedidos.");
+    startChoosing();
   }
 }

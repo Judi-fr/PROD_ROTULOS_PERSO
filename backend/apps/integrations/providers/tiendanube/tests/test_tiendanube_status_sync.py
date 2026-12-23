@@ -67,6 +67,18 @@ class StoreStatusSyncTests(TiendanubeTestCase):
 
         self.assertEqual(order.status, Order.Status.DELIVERED)
 
+    def test_el_historial_dice_que_lo_informo_la_tienda(self):
+        self._upsert()
+
+        order, _ = self._upsert(shipping_status="delivered", updated_at=LATER)
+
+        self.assertEqual(list(order.status_events.values_list("status", "origin")), [("created", ""), ("delivered", "store")])
+
+    def test_un_pedido_que_entra_ya_entregado_dice_que_fue_la_tienda(self):
+        order, _ = self._upsert(shipping_status="delivered")
+
+        self.assertEqual(list(order.status_events.values_list("status", "origin")), [("delivered", "store")])
+
     def test_nunca_hace_retroceder_un_estado_local_mas_avanzado(self):
         order, _ = self._upsert()
         order.status = Order.Status.DELIVERED

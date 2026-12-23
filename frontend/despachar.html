@@ -29,10 +29,23 @@
       <main class="main">
         <div class="main-heading">
           <h1 id="pageTitle">Despachar pedido</h1>
-          <p>Cargá el estado del envío y su número de seguimiento.</p>
+          <p>Para un transportista que no está conectado: cargá el estado del envío y su número de seguimiento.</p>
         </div>
 
         <p id="pageMessage" class="page-message" role="status" aria-live="polite" hidden></p>
+
+        <!-- Sin ?pedido= (desde el menú): elegir cuál. Lo llena loadOrderChoices. -->
+        <section class="card" id="chooseCard" hidden>
+          <div class="card-title">Elegí el pedido</div>
+          <div class="card-body">
+            <div class="field">
+              <label for="chooseSearch">Buscar</label>
+              <input type="search" id="chooseSearch" autocomplete="off" placeholder="Número, destinatario o seguimiento" />
+            </div>
+            <div id="chooseList" aria-live="polite"></div>
+            <div class="form-actions" id="choosePager" hidden></div>
+          </div>
+        </section>
 
         <!-- Resumen del pedido: lo completa despachar.js (renderSummary). -->
         <section class="card" id="summaryCard" hidden>
@@ -40,7 +53,7 @@
           <div class="card-body">
             <dl class="summary">
               <dt>Estado</dt>
-              <dd><span class="status-badge" id="summaryStatus">—</span></dd>
+              <dd><span class="status-badge" id="summaryStatus">—</span> <span class="status-origin" id="summaryStatusOrigin"></span></dd>
               <dt>Destinatario</dt>
               <dd id="summaryRecipient">—</dd>
               <dt>Dirección</dt>
@@ -74,6 +87,7 @@
               <label for="trackingUrlInput">Link de seguimiento (opcional)</label>
               <input type="url" id="trackingUrlInput" maxlength="200" placeholder="https://..." />
             </div>
+            <p class="form-note">El pedido no cambia hasta que toques «Guardar envío».</p>
             <p class="form-message" id="formMessage" hidden></p>
             <div class="form-actions">
               <a class="btn btn-outline" href="pedidos.html">Cancelar</a>

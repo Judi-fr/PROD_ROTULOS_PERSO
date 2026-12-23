@@ -24,6 +24,7 @@ from rest_framework.response import Response
 from apps.audit.services import record
 from apps.integrations.models import StoreConnection
 from apps.integrations.providers import get_provider as get_store_provider
+from apps.integrations.serializers import StoreConnectionSerializer
 from apps.accounts.teams import data_owner, store_scope_q
 
 from .base import ShipmentError
@@ -149,6 +150,9 @@ class CheckoutView(_CarrierView):
                     "name": provider.name,
                     "default_name": carrier.DEFAULT_NAME,
                     "account_exists": account is not None,
+                    # Con la cuenta en pruebas el comprador vería precios que no
+                    # son los reales: la página lo avisa.
+                    "account_is_test": account is not None and account.environment == CarrierAccount.Environment.QA,
                     "account_problems": (
                         [f"a tu cuenta le falta {item}" for item in provider.credential_problems(account, "quote")]
                         + provider.checkout_problems(account)
@@ -158,6 +162,7 @@ class CheckoutView(_CarrierView):
                     "home_contracts": [item for item in (account.contracts or []) if item.get("kind") == "home"] if account else [],
                 }
             )
+        store_serializer = StoreConnectionSerializer()
         stores = []
         for store in checkout_stores(request.user):
             stores.append(
@@ -166,6 +171,9 @@ class CheckoutView(_CarrierView):
                     "store_name": store.name or store.external_store_id,
                     "platform": store.platform,
                     "platform_label": store.get_platform_display(),
+                    # Si nuestro medio de envío está dado de alta en la tienda
+                    # (``None`` donde no hace falta): sin eso nadie ve el precio.
+                    "checkout_carrier": store_serializer.get_checkout_carrier(store),
                     "carriers": {
                         carrier.OPTION_CODE: checkout_settings(carrier, store, accounts.get(carrier.OPTION_CODE)) for carrier in CARRIERS
                     },

@@ -144,3 +144,45 @@
     margin-bottom: 8px;
   }
 }
+
+/* Quién puso el estado, al lado de la pastilla. */
+.status-origin,
+.form-note {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.form-note {
+  margin: 0 0 12px;
+}
+
+/* ELEGIR EL PEDIDO (sin ?pedido=) */
+.choose-order {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.choose-order:hover .choose-order .status-badge {
+  flex-shrink: 0;
+}
+
+.choose-title {
+  color: var(--accent-700);
+}
+
+.choose-title {
+  display: block;
+  font-weight: 600;
+}
+
+.choose-meta {
+  display: block;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}

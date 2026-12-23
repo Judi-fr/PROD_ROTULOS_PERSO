@@ -122,3 +122,28 @@ test("la galería ofrece De cero y también la predeterminada para elegirla", as
   await page.waitForURL(/nueva=plantilla&template=\d+/);
   await expect(page.locator(".label")).toContainText("Enviar a:");
 });
+
+test("Cambiar estado arranca con todos los pedidos de ayer y hoy", async ({ page }) => {
+  await page.goto("/estado_pedidos.html");
+  await expect(page.locator('[data-role="status"]')).toHaveValue("");
+  await expect(page.locator('[data-role="dateFrom"]')).not.toHaveValue("");
+  await expect(page.locator(".date-shortcut[aria-pressed=true]")).toHaveText("Ayer y hoy");
+  await page.getByRole("button", { name: "Todas las fechas" }).click();
+  await expect(page.locator('[data-role="dateFrom"]')).toHaveValue("");
+  await expect(page.locator(".print-order", { hasText: "#1009" })).toBeVisible();
+});
+
+test("abrir «Otro transportista» y cancelar no cambia el pedido", async ({ page }) => {
+  await page.goto("/despachar.html");
+  await page.fill("#chooseSearch", "1006");
+  await expect(page.locator(".choose-order")).toHaveCount(1);
+  await page.locator(".choose-order").click();
+  await page.fill("#carrierInput", "Equivocado");
+  const writes = [];
+  page.on("request", (request) => { if (request.url().includes("/ship/")) writes.push(request.url()); });
+  await page.getByRole("link", { name: "Cancelar" }).click();
+  await page.waitForURL(/pedidos\.html/);
+  await page.goto("/pedidos.html?buscar=1006");
+  await expect(page.locator(".order-item", { hasText: "#1006" })).toContainText("Despachado");
+  expect(writes).toEqual([]);
+});

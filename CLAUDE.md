@@ -2126,6 +2126,14 @@ and the email moved under the name (no Email column; email order stays in "Orden
   `comercio_inicio.html`; `app_sidebar.js` (`buildDisabledItem`) draws them grey with a lock and, on click, asks
   "Para usar X primero necesitás un comercio" with "Crear o sumarme a un comercio" → `comercio_inicio.html`. Each admin page's heading is `.page-head`/`.page-head-actions` in
   `gestionuser.css` (it was `.topbar`, which clashed with the shared bar).
+- **Who changed an order's status (2026-12-23)**: `OrderStatusEvent.origin` (`user`|`store`|`carrier`, "" = unknown/older)
+  + `actor_name`, set through `Order._status_origin = (origin, name)` before `save()` (`shipping.status_origin`,
+  `ingestion.upsert_store_order`) and shown in the order's "Historial" (`statusOriginText`, utils.js): a store reporting
+  "delivered" looked like the app had changed it by itself. The public tracking page never shows it.
+- **`despachar.html` without `?pedido=`** (sidebar Pedidos → "Otro transportista", 2026-12-23) lists the orders that can
+  still ship so one is picked. **`estado_pedidos.html`** starts with every status and yesterday-today
+  (`createOrderPicker` option `recentDays`, date shortcuts). `checkout_transportistas.html` warns when the carrier account
+  is in QA or our Tiendanube carrier isn't registered yet (buyers see no price until it is).
 - **What each odd function does (2026-12-02, list approved by the user)**: `dashboard_sections.FUNCTION_HINTS` (by
   URL) adds `hint` to sidebar and section links; `app_sidebar.js` shows it as the link's tooltip and the Ctrl+K search
   (`collectTools`, which now also indexes the sidebar) shows it and searches in it ("despachado" finds Escanear and

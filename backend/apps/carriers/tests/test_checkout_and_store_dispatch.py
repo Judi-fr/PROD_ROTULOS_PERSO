@@ -59,6 +59,15 @@ class Base(AndreaniTestMixin, OcaTestMixin, CorreoTestMixin, APITestCase):
 
 
 class CheckoutTests(Base):
+    def test_avisa_cuenta_de_pruebas_y_medio_de_envio_sin_alta(self):
+        self.make_oca_account(self.biz)
+
+        body = self.client.get(f"{API}/", **auth_headers_for(self.user)).json()
+
+        tests = {carrier["code"]: carrier["account_is_test"] for carrier in body["carriers"]}
+        self.assertEqual(tests, {"andreani": False, "correo_argentino": False, "oca": True})
+        self.assertFalse(body["stores"][0]["checkout_carrier"]["registered"])
+
     def test_oca_y_correo_en_el_checkout_de_tiendanube(self):
         self.make_oca_account(self.biz)
         self.make_correo_account(self.biz)

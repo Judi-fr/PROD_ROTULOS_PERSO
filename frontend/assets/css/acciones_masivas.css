@@ -202,3 +202,50 @@
   align-self: flex-end;
   margin-bottom: 4px;
 }
+
+/* Atajos de fecha del selector de pedidos (createOrderPicker, recentDays). */
+.date-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.date-shortcut {
+  padding: 5px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.date-shortcut:hover {
+  background: var(--surface-2);
+}
+
+.date-shortcut[aria-pressed="true"] {
+  border-color: var(--accent-500);
+  background: var(--accent-50);
+  color: var(--accent-700);
+  font-weight: 600;
+}
+
+.print-order-list .empty-state .btn {
+  margin-top: 12px;
+}
+
+/* Precio de los transportistas en el checkout (checkout_transportistas.html). */
+.carrier-checkout .filters-row {
+  margin-top: 16px;
+}
+
+.checkout-warning {
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: var(--warning-50);
+  color: var(--warning-700);
+  font-size: var(--text-sm);
+}

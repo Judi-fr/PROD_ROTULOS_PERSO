@@ -246,7 +246,7 @@ function orderItem(order) {
   // pastilla, y repetirlo como fila de chips en cada pedido solo hacía ruido.
   const events = order.status_events || [];
   const timeline = events
-    .map((event) => `<li><span>${escapeHtml(event.status_label || STATUS_LABELS[event.status] || event.status)}</span>${event.created_at ? `<time>${escapeHtml(formatDate(event.created_at))}</time>` : ""}</li>`)
+    .map((event) => `<li><span>${escapeHtml(event.status_label || STATUS_LABELS[event.status] || event.status)}</span>${event.created_at ? `<time>${escapeHtml(formatDate(event.created_at))}</time>` : ""}${statusOriginText(event) ? `<small>${escapeHtml(statusOriginText(event))}</small>` : ""}</li>`)
     .join("");
 
   // Despachar, seguimiento y etiqueta los agrega pedidos/envios.js (decorate).

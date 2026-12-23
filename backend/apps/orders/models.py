@@ -234,7 +234,8 @@ class Order(models.Model):
         # (OrderStatusEvent), sin importar si lo disparó el cliente
         # (cancelar) o un cambio manual desde el admin.
         if is_new or self.status != self._previous_status:
-            self.status_events.create(status=self.status)
+            origin, actor_name = getattr(self, "_status_origin", None) or ("", "")
+            self.status_events.create(status=self.status, origin=origin, actor_name=actor_name[:150])
             # Auditoría de cambios de estado hechos desde el admin de Django
             # o a mano (sin request, así que sin actor). Las vistas que ya
             # tienen actor (crear, cancelar) registran su propia entrada más
@@ -300,15 +301,30 @@ class Order(models.Model):
             )
         self._previous_status = self.status
         self._previous_tracking = tracking
+        self._status_origin = None
         self._skip_status_audit = False
         self._skip_store_notification = False
 
 
 class OrderStatusEvent(models.Model):
-    """Registro histórico de cada cambio de estado de un pedido (timeline)."""
+    """Registro histórico de cada cambio de estado de un pedido (timeline).
+
+    ``origin`` dice QUIÉN lo cambió: un pedido que la tienda informa como
+    entregado cambia solo, sin que nadie toque un botón acá, y sin este dato
+    parecía un error (2026-12-23). Lo marca quien cambia el estado con
+    ``Order._status_origin = (origen, nombre)`` antes de guardar; vacío = no se
+    sabe (altas y eventos anteriores)."""
+
+    class Origin(models.TextChoices):
+        USER = "user", "Una persona del comercio"
+        STORE = "store", "La tienda"
+        CARRIER = "carrier", "El transportista"
 
     order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="status_events")
     status = models.CharField(max_length=20, choices=Order.Status.choices)
+    origin = models.CharField(max_length=20, choices=Origin.choices, blank=True, default="")
+    # El nombre en ese momento (solo ``user``): si la persona se va, queda.
+    actor_name = models.CharField(max_length=150, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

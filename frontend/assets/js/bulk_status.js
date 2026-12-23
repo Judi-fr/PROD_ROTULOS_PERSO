@@ -86,7 +86,21 @@ document.getElementById("logoutBtn")?.addEventListener("click", () => window.Aut
 if (!window.Auth.hasSession()) {
   window.location.replace("index.html");
 } else {
-  picker = createOrderPicker(document.getElementById("orderPicker"));
+  picker = createOrderPicker(document.getElementById("orderPicker"), {
+    // Arranca con todos los estados de ayer y hoy: es lo que se revisa a la
+    // mañana (pedido del QA, 2026-12-23).
+    recentDays: 1,
+    statusOptions: [
+      ["", "Todos"],
+      ["created,preparing", "Pendientes de despacho"],
+      ["created", "Creados"],
+      ["preparing", "En preparación"],
+      ["dispatched", "Despachados"],
+      ["in_transit", "En tránsito"],
+      ["delivered", "Entregados"],
+      ["cancelled", "Cancelados"],
+    ],
+  });
   attachCarrierSuggestions(document.getElementById("carrierInput"));
   syncCarrierField();
   apiFetch(`${API_BASE}/auth/me/`)

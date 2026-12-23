@@ -142,6 +142,23 @@ function formatDateTime(value, empty = "-") {
   });
 }
 
+// Quién puso un estado del historial de un pedido (OrderStatusEvent.origin):
+// "" si no se sabe (altas y cambios anteriores a que se guardara).
+function statusOriginText(event) {
+  if (event?.origin === "store") return "lo informó la tienda";
+  if (event?.origin === "carrier") return "lo informó el transportista";
+  if (event?.origin === "user") return event.actor_name ? `lo cambió ${event.actor_name}` : "se cambió desde la app";
+  return "";
+}
+
+// "AAAA-MM-DD" de hoy más `days` días, en hora local (toISOString daría la
+// fecha en UTC: a la noche, la de mañana).
+function localDateValue(days = 0) {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
 // "Calle 123 — Ciudad, Provincia" de una dirección de la API.
 function addressSummary(address) {
   if (!address) return "";
@@ -278,6 +295,8 @@ async function downloadResponse(response, fallbackName) {
 //   const picker = createOrderPicker(root, {
 //     statusOptions: [["created,preparing", "Pendientes de despacho"], ...],
 //     onSelectionChange: (count) => ...,
+//     recentDays: 1,  // arranca con los pedidos de ayer y hoy, y suma los
+//                     // atajos de fecha (Hoy, Ayer, Ayer y hoy, Todas)
 //   });
 //   picker.selectedIds(); picker.clear(); picker.reload();
 function createOrderPicker(root, options = {}) {
@@ -316,6 +335,7 @@ function createOrderPicker(root, options = {}) {
             <input type="date" data-role="dateTo" />
           </div>
         </div>
+        <div class="date-shortcuts" data-role="shortcuts" role="group" aria-label="Atajos de fecha" hidden></div>
         <p class="filters-hint">
           El rango acota por fecha de alta del pedido. Filtrá y usá
           "Seleccionar todos" para no tildarlos de a uno.
@@ -351,6 +371,47 @@ function createOrderPicker(root, options = {}) {
     el("status").appendChild(option);
   });
 
+  // Atajos de fecha: [texto, desde, hasta] en días desde hoy (null = sin límite).
+  const DATE_SHORTCUTS = [["Ayer y hoy", -1, 0], ["Ayer", -1, -1], ["Hoy", 0, 0], ["Últimos 7 días", -6, 0], ["Todas las fechas", null, null]];
+  const shortcutValue = (days) => (days === null ? "" : localDateValue(days));
+
+  function setDates(from, to) {
+    el("dateFrom").value = shortcutValue(from);
+    el("dateTo").value = shortcutValue(to);
+    syncShortcuts();
+  }
+
+  function syncShortcuts() {
+    el("shortcuts").querySelectorAll("button").forEach((button, index) => {
+      const [, from, to] = DATE_SHORTCUTS[index];
+      const active = el("dateFrom").value === shortcutValue(from) && el("dateTo").value === shortcutValue(to);
+      button.setAttribute("aria-pressed", String(active));
+    });
+  }
+
+  function showAllDates() {
+    page = 1;
+    setDates(null, null);
+    load();
+  }
+
+  if (options.recentDays) {
+    DATE_SHORTCUTS.forEach(([label, from, to]) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "date-shortcut";
+      button.textContent = label;
+      button.addEventListener("click", () => {
+        page = 1;
+        setDates(from, to);
+        load();
+      });
+      el("shortcuts").appendChild(button);
+    });
+    el("shortcuts").hidden = false;
+    setDates(-options.recentDays, 0);
+  }
+
   function updateCount() {
     const count = selected.size;
     el("count").textContent = count === 1 ? "1 seleccionado" : `${count} seleccionados`;
@@ -362,6 +423,16 @@ function createOrderPicker(root, options = {}) {
     const list = el("list");
     if (!orders.length) {
       list.innerHTML = '<p class="empty-state">No hay pedidos con estos filtros.</p>';
+      // Con el rango de ayer y hoy puesto solo, una lista vacía parecía que
+      // faltaban pedidos: se ofrece quitarlo ahí mismo.
+      if (options.recentDays && (el("dateFrom").value || el("dateTo").value)) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "btn btn-outline btn-small";
+        button.textContent = "Ver todas las fechas";
+        button.addEventListener("click", showAllDates);
+        list.firstElementChild.append(document.createElement("br"), button);
+      }
       return;
     }
     list.innerHTML = "";
@@ -450,6 +521,7 @@ function createOrderPicker(root, options = {}) {
   ["store", "status", "dateFrom", "dateTo"].forEach((role) => {
     el(role).addEventListener("change", () => {
       page = 1;
+      syncShortcuts();
       load();
     });
   });

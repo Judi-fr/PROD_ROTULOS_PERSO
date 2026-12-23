@@ -151,9 +151,11 @@ window.OrderShipping = (() => {
   async function prepare(orders) {
     ordersById = new Map(orders.map((order) => [order.id, order]));
     shipmentsByOrder = new Map();
-    if (account && !account.allowed) return;
+    if (!orders.length || (account && !account.allowed)) return;
     try {
-      const response = await apiFetch(`${CARRIERS_API}/shipments/`);
+      // Los de ESTOS pedidos: sin el filtro la API devuelve los 200 envíos más
+      // nuevos, y un pedido viejo con envío se veía como si no tuviera.
+      const response = await apiFetch(`${CARRIERS_API}/shipments/?orders=${orders.map((order) => order.id).join(",")}`);
       if (!response.ok) return;
       // Vienen del más nuevo al más viejo: por pedido queda el vigente (o el
       // último, si todos están cancelados).

@@ -286,7 +286,7 @@ class CarrierProvider:
             raise ShipmentError(f"Para cotizar, a tu cuenta de {self.name} le falta " + ", ".join(self.credential_problems(account, "quote")) + ".")
         contract = account.contract(contract_code)
         if contract is None:
-            raise ShipmentError(f"Ese {self.contract_label.lower()} no está en tu cuenta de {self.name}.")
+            raise ShipmentError(f"Elegí {self.contract_one} de tu cuenta de {self.name}.")
         if not common.postal_code_digits(order.address.postal_code if order.address_id else ""):
             raise ShipmentError(f"El pedido no tiene código postal: {self.name} cotiza por destino.")
         try:
@@ -300,7 +300,7 @@ class CarrierProvider:
             raise ShipmentError(f"A tu cuenta de {self.name} le falta " + ", ".join(problems) + ".")
         contract = account.contract(contract_code)
         if contract is None:
-            raise ShipmentError(f"Ese {self.contract_label.lower()} no está en tu cuenta de {self.name}.")
+            raise ShipmentError(f"Elegí {self.contract_one} de tu cuenta de {self.name}.")
         if contract.get("kind") == "branch" and not branch_id:
             raise ShipmentError(f"Para entregar en {self.branch_label} hay que elegir la {self.branch_label}.")
         if order.status in (Order.Status.CANCELLED, Order.Status.DELIVERED):

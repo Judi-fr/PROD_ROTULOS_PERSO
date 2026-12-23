@@ -118,6 +118,14 @@ function renderCarrier(store, carrier, settings) {
   const message = make("p", { className: "card-message page-message" });
   message.style.display = "none";
 
+  if (carrier.account_is_test) {
+    const test = make("p", { className: "checkout-warning" });
+    test.append(
+      `Tu cuenta de ${carrier.name} está en modo pruebas: los precios no son los reales. Pasala a producción antes de ofrecerla. `,
+      make("a", { text: "Ver la cuenta", attrs: { href: `transportista.html?carrier=${encodeURIComponent(carrier.code)}` } })
+    );
+    block.appendChild(test);
+  }
   block.append(enabledRow, row1, row2, row3, pricingHint, problems, saveActions, testRow, testActions, message);
 
   save.addEventListener("click", async () => {
@@ -196,6 +204,16 @@ function renderStore(store, carriers) {
   const title = make("div", { className: "profile-card-title", text: `${store.store_name} (${store.platform_label})` });
   const body = make("div", { className: "profile-card-body" });
   carriers.forEach((carrier) => body.appendChild(renderCarrier(store, carrier, store.carriers[carrier.code] || {})));
+  // Tiendanube solo nos pregunta el precio si nuestro medio de envío está dado
+  // de alta en la tienda: sin ese paso figuraba «Activado» y nadie lo veía.
+  if (store.checkout_carrier && !store.checkout_carrier.registered) {
+    const pending = make("p", { className: "checkout-warning" });
+    pending.append(
+      "Tus compradores todavía no ven estos precios: después de activar un transportista, falta dar de alta nuestro medio de envío en la tienda. ",
+      make("a", { text: "Hacerlo en Mis tiendas", attrs: { href: `tiendas.html?tienda=${encodeURIComponent(store.store)}` } })
+    );
+    body.prepend(pending);
+  }
   card.append(title, body);
   return card;
 }

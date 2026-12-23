@@ -9,7 +9,7 @@ reglas — estado solo hacia adelante, aviso a la tienda (lo hace
 
 from apps.audit.services import record
 
-from .models import Order
+from .models import Order, OrderStatusEvent
 
 TRACKED_SHIPPING_FIELDS = ("status", "carrier", "tracking_number", "tracking_url")
 
@@ -22,6 +22,18 @@ def catalog_carrier(carrier_name):
     if not carrier_name:
         return None
     return ManualCarrier.objects.filter(name__iexact=carrier_name.strip(), is_active=True).first()
+
+
+def status_origin(request):
+    """Quién cambia el estado, para el historial del pedido: la persona de
+    ``request`` o, sin request, el transportista (los únicos que llaman a
+    ``apply_shipping`` sin uno son sus seguimientos, ver apps.carriers)."""
+    from apps.accounts.personal_profiles import display_name
+
+    user = getattr(request, "user", None)
+    if user is None or not user.is_authenticated:
+        return OrderStatusEvent.Origin.CARRIER, ""
+    return OrderStatusEvent.Origin.USER, display_name(user) or ""
 
 
 def apply_shipping(request, order, data):
@@ -54,6 +66,7 @@ def apply_shipping(request, order, data):
     # La vista registra su propia auditoría con actor (order.ship): se evita
     # el order.status_change sin actor que dejaría Order.save.
     order._skip_status_audit = True
+    order._status_origin = status_origin(request)
     order.save(update_fields=[*TRACKED_SHIPPING_FIELDS, "updated_at"])
     record(
         request,
@@ -74,6 +87,7 @@ def apply_cancel(request, order):
     # Mismo criterio que apply_shipping: esta cancelación SÍ tiene un actor
     # conocido (order.cancel), así que no se deja el rastro sin actor.
     order._skip_status_audit = True
+    order._status_origin = status_origin(request)
     order.status = Order.Status.CANCELLED
     order.save(update_fields=["status", "updated_at"])
     record(

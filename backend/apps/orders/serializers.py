@@ -36,7 +36,7 @@ class OrderStatusEventSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = OrderStatusEvent
-        fields = ["status", "status_label", "created_at"]
+        fields = ["status", "status_label", "origin", "actor_name", "created_at"]
 
 
 class OrderSerializer(serializers.ModelSerializer):

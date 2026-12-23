@@ -18,7 +18,7 @@ import unicodedata
 
 from django.db import transaction
 
-from .models import Address, Order
+from .models import Address, Order, OrderStatusEvent
 
 # Campos destino (comunes a carga manual, importación y API/webhook) y si
 # son obligatorios. "destinatario"/"domicilio"/"ciudad" son el mínimo para
@@ -215,7 +215,7 @@ def upsert_store_order(connection, normalized):
         address = Address.objects.create(
             user=connection.owner, origin=Address.Origin.SHIPMENT, **address_values
         )
-        order = Order.objects.create(
+        order = Order(
             user=connection.owner,
             address=address,
             store_connection=connection,
@@ -224,6 +224,9 @@ def upsert_store_order(connection, normalized):
             status=_synced_status(Order.Status.CREATED, normalized.status) or Order.Status.CREATED,
             **order_values,
         )
+        if order.status != Order.Status.CREATED:
+            order._status_origin = (OrderStatusEvent.Origin.STORE, "")
+        order.save(force_insert=True)
         return order, "created"
 
     incoming = normalized.external_updated_at
@@ -240,6 +243,7 @@ def upsert_store_order(connection, normalized):
         order.status = new_status
         # Lo informó la tienda: no hace falta avisarle de vuelta.
         order._skip_store_notification = True
+        order._status_origin = (OrderStatusEvent.Origin.STORE, "")
     order.save()
     return order, "updated"
 

@@ -8,6 +8,7 @@ from rest_framework.test import APITestCase
 from apps.audit.models import AuditLog
 
 from ..models import Address, Order
+from ..shipping import apply_shipping
 from .test_orders import auth_headers_for
 from apps.accounts.tests.team_helpers import new_business
 
@@ -57,6 +58,29 @@ class OrderShipTests(APITestCase):
         self.assertEqual(log.changes["status"], {"from": "created", "to": "dispatched"})
         # La vista registra su propia auditoría: sin duplicado sin actor.
         self.assertFalse(AuditLog.objects.filter(action="order.status_change").exists())
+
+    def test_abrir_el_pedido_no_le_cambia_el_estado(self):
+        self._ship({"status": "dispatched"})
+
+        response = self.client.get(f"/api/v1/orders/{self.order.pk}/", **auth_headers_for(self.user))
+
+        self.assertEqual(response.data["status"], "dispatched")
+        self.assertEqual(self.order.status_events.count(), 2)
+
+    def test_el_historial_dice_quien_lo_cambio(self):
+        self.user.first_name = "Ana"
+        self.user.save()
+
+        response = self._ship({"status": "delivered"})
+
+        event = response.data["status_events"][-1]
+        self.assertEqual((event["origin"], event["actor_name"]), ("user", "Ana"))
+
+    def test_el_seguimiento_del_transportista_queda_a_su_nombre(self):
+        apply_shipping(None, self.order, {"status": "delivered"})
+
+        event = self.order.status_events.last()
+        self.assertEqual((event.origin, event.actor_name), ("carrier", ""))
 
     def test_avanza_hasta_entregado_pero_nunca_vuelve_atras(self):
         self.assertEqual(self._ship({"status": "in_transit"}).status_code, 200)
